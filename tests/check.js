@@ -1,0 +1,12 @@
+require('../core.js');require('../presets.js');const C=globalThis.Core,P=globalThis.Presets;C.setGP(JSON.parse(require('fs').readFileSync(__dirname+'/../gp.json')));
+const p=C.polar('2412',300000);console.log('2412',p.clmax,p.stall,p.ldmax,p.a0,p.slope);
+for(const m in C.MISSIONS)console.log(m,C.rank(m,3e5).slice(0,3).map(o=>o.code+':'+o.score.toFixed(0)).join(' '));
+let f=C.flow2d('0012',0);console.log('2D cl 0012@0',f.cl,'@5',C.flow2d('0012',5).cl,'2412@0',C.flow2d('2412',0).cl,'minCp',Math.min(...f.cp.map(c=>c.cp)),Math.max(...f.cp.map(c=>c.cp)));
+// VLM check: rectangular and elliptical-like wing against lifting-line
+function flat(AR){const s=JSON.parse(JSON.stringify(P.CONFIGS.fixed[2]));s.foil='0012';Object.assign(s.wing,{span:1000*AR/5,cr:200,ct:200,sweep:0,dih:0,wash:0,inc:0});s.tail.type='none';const ac=C.build(s),v=C.vlm(ac,16,4),r=v.at(5),CL=r.L/ac.S,e=CL*CL/(Math.PI*ac.AR*r.Di/ac.S);return [AR,ac.AR.toFixed(1),'CLa/rad',(CL/5*180/Math.PI).toFixed(2),'e',e.toFixed(3),'xac/c',((-r.My/r.L-s.wing.x/1000)/.2).toFixed(3)]}
+console.log(flat(4).join(' '));console.log(flat(6).join(' '));console.log(flat(10).join(' '));
+// source quad vs point
+{const s=P.CONFIGS.fixed[2],{Q}=C._panels(C.build(s),{nb:20,na:14,ns:8,nc:8});const q=Q[60],o=[0,0,0];const at=k=>{const x=q.o.map((v,i)=>v+(q.X[i]*.8+q.n[i]*.6)*q.r*k);C._srcVel(q,...x,o);const r=q.r*k;return [o.map((v,i)=>v*4*Math.PI*r*r/q.area).map(v=>v.toFixed(3)).join()]};console.log(at(2.9),at(3.1),q.X.map((v,i)=>(v*.8+q.n[i]*.6).toFixed(3)).join())}
+for(const k in P.CONFIGS){const s=JSON.parse(JSON.stringify(P.CONFIGS[k][2]));const t=Date.now();let r=C.analyse(s);const ms=Date.now()-t,xb=C.balance(s,12);
+console.log(k.padEnd(7),'AR',r.ac.AR.toFixed(1),'S',r.ac.S.toFixed(3),'m',r.mass.toFixed(2),'SM',r.SM.toFixed(1),'xb→',xb.toFixed(0),'of',s.body.len,'Vs',r.Vs.toFixed(1),'aS',r.aS.toFixed(1),'al',r.cr.al.toFixed(1),'LD',r.cr.LD.toFixed(1),'CD',[r.cr.prof,r.cr.par,r.cr.ind].map(v=>v.toFixed(4)).join('/'),'P',r.cr.P.toFixed(0),'min',r.min.toFixed(0),'km',r.km.toFixed(0),r.hover?'hov '+r.hover.P.toFixed(0)+'W '+r.hover.min.toFixed(1)+' C'+r.hc.toFixed(0):'','Re',(r.cr.Re/1e3).toFixed(0),ms+'ms');
+const t2=Date.now(),fl=C.flow3d(s,{a:4,b:0,rake:'sheet',n:40,h:10});const t3=Date.now();let mx=0;fl.lines.forEach(l=>{for(let i=3;i<l.length;i+=5)mx=Math.max(mx,l[i])});console.log('   flow panels',fl.n,t3-t2+'ms','cp',Math.min(...fl.val).toFixed(2),Math.max(...fl.val).toFixed(2),'vmax',mx.toFixed(2),'NaN',fl.lines.some(l=>l.some(isNaN)))}
