@@ -4175,20 +4175,19 @@ class FluidField {
       const omega = 2.0 * Math.PI * fShed;
 
       // Amplitud de cizalladura en desprendimiento
-      const amp = isTurb ? (0.35 * U) : (0.22 * U);
+      const amp = isTurb ? (0.10 * U) : (0.05 * U);
       const vOsc = amp * Math.sin(omega * this.simTime);
 
-      const rearI = Math.min(nx - 2, Math.round(aabb[2] / dx) + 1);
+      const rearI = Math.min(nx - 3, Math.round(aabb[2] / dx) + 1);
       const minJ = Math.max(1, Math.floor(aabb[1] / dy));
       const maxJ = Math.min(ny - 2, Math.ceil(aabb[3] / dy));
       const midY = (aabb[1] + aabb[3]) * 0.5;
 
       for (let j = minJ; j <= maxJ; j++) {
-        const id = j * nx + rearI;
-        if (this.solid[id] === 0) {
-          const yDist = Math.abs((j * dy) - midY) / (D * 0.5);
-          const weight = Math.max(0, 1.0 - yDist);
-          this.v[id] += vOsc * weight;
+        const yDist = Math.abs((j * dy) - midY) / (D * 0.5);
+        for (let di = 0; di < 2; di++) {
+          const id = j * nx + rearI + di;
+          if (this.solid[id] === 0) this.v[id] += vOsc * Math.max(0, 1.0 - yDist) * (di === 0 ? 0.7 : 0.3);
         }
       }
     }
@@ -4394,7 +4393,7 @@ class FluidField {
           const id = row + i;
           if (solid[id] !== 0) continue;
           const pc = p[id];
-          const pL = (solid[id - 1] === 0) ? p[id - 1] : pc;
+          const pL = (i > 1 && solid[id - 1] === 0) ? p[id - 1] : pc;
           const pR = (solid[id + 1] === 0) ? p[id + 1] : pc;
           const pB = (solid[id - nx] === 0) ? p[id - nx] : pc;
           const pT = (solid[id + nx] === 0) ? p[id + nx] : pc;
@@ -4414,7 +4413,7 @@ class FluidField {
           continue;
         }
         const pc = p[id];
-        const pL = (solid[id - 1] === 0) ? p[id - 1] : pc;
+        const pL = (i > 1 && solid[id - 1] === 0) ? p[id - 1] : pc;
         const pR = (solid[id + 1] === 0) ? p[id + 1] : pc;
         const pB = (solid[id - nx] === 0) ? p[id - nx] : pc;
         const pT = (solid[id + nx] === 0) ? p[id + nx] : pc;
@@ -11191,15 +11190,25 @@ var fb=document.getElementById('btn-toggle-flow');if(!s.fluid.isFlowActive&&fb){
 };
 </script>
 <script>
-// messages from MissionFoil Studio: which section, which angle, and when to rest
-{const $=i=>document.getElementById(i);let af=null,ang=0;
-const view=s=>{const z=Math.max(s.width/11.5,s.height/s.fluid.domainHeight);s.zoomLevel=z;s.panOffset.x=Math.min(0,Math.max(s.width-s.fluid.domainWidth*z,s.width*.36-5.5*z));s.panOffset.y=(s.height-s.fluid.domainHeight*z)/2};
-const calm=()=>{const s=window.sim;s.selectedElement=null;if(af)af.isSelected=false};
-addEventListener('message',e=>{const m=e.data;if(!m||!m.mf||!window.sim)return;const s=window.sim;
-if(m.t==='load'){window.__moduleD.loadNACA(m.naca,m.a);af=s.elements[s.elements.length-1];ang=m.a;calm();view(s)}
-if(m.t==='angle'&&af){af.rotate((m.a-ang)*Math.PI/180);ang=m.a;calm()}
+// messages from MissionFoil Studio: which shape, angle, view and speed, and when to rest. Points are y down, in tunnel units (16 by 9)
+{const $=i=>document.getElementById(i);let set=[],ang=0,wide=11.5,mid=5.5,at=[5.5,4.5];const RAD=Math.PI/180;
+const view=s=>{const z=Math.max(s.width/wide,s.height/s.fluid.domainHeight);s.zoomLevel=z;s.panOffset.x=Math.min(0,Math.max(s.width-s.fluid.domainWidth*z,s.width*(wide>12?.44:.36)-mid*z));s.panOffset.y=(s.height-s.fluid.domainHeight*z)/2};
+const calm=()=>{const s=window.sim;s.selectedElement=null;s.elements.forEach(e=>e.isSelected=false)};
+// square cells for both solvers; the lattice one shipped with 200 by 100 cells over 16 by 9, which squashed shapes by 12 percent
+const grid=(s,nx,ny)=>{if(s.fluid.nx!==nx){const f=s.fluid;s.setGridResolution(nx,ny);for(const k of ['inflowSpeed','inflowAngle','isFlowActive','viscosity','density'])if(k in f)s.fluid[k]=f[k]}
+if(s.lbm.ny!==135){const o=s.lbm,l=new LatticeBoltzmannEngine(240,135);for(const k of ['speed','inflowAngle','viscosity','contrast','stepsPerFrame'])l[k]=o[k];l.initFluid();s.lbm=l;s.lbmOffscreenCanvas.width=240;s.lbmOffscreenCanvas.height=135;s.lbmPixelBuffer=s.lbmOffscreenCtx.createImageData(240,135)}};
+const flow=s=>{const b=$('btn-toggle-flow');if(!s.fluid.isFlowActive&&b)b.click()};
+addEventListener('message',e=>{const m=e.data;if(!m||!m.mf||!window.sim||e.source!==parent)return;const s=window.sim;
+if(m.t==='load'){const was=s.isPaused;wide=11.5;mid=5.5;at=[5.5,4.5];grid(s,160,90);window.__moduleD.loadNACA(m.naca,m.a);if(was&&!s.isPaused)$('btn-play-pause').click();set=s.elements.slice(-1);at=set[0].getCentroid();ang=m.a;calm();view(s)}
+if(m.t==='shape'){wide=14.5;mid=7;at=m.at;grid(s,240,135);s.clearScene();set=m.polys.map((p,i)=>{const o=new HydrodynamicObstacle(p,'Part '+(i+1),false);o.rotate(m.a*RAD,at);s.addElement(o);return o});ang=m.a;flow(s);calm();view(s)}
+if(m.t==='angle'){set.forEach(o=>o.rotate((m.a-ang)*RAD,at));ang=m.a;calm()}
+if(m.t==='view'){s.setVisMode(m.v)}
+if(m.t==='speed'){const r=$('slider-speed');r.value=m.v;r.dispatchEvent(new Event('input'))}
+if(m.t==='contrast')s.lbm.contrast=Math.pow(1.2,m.v);
+if(m.t==='restart'){s.fluid.resetFlow();s.lbm.initFluid();flow(s)}
+if(m.t==='rest')s.setActive(!m.v);
 if(m.t==='pause'&&!!s.isPaused!==m.v)$('btn-play-pause').click()});
-const hi=()=>{const s=window.sim;if(!s)return setTimeout(hi,60);s.resetView=()=>view(s);const f=$('chk-show-forces');if(f&&f.checked)f.click();window.__moduleD.prepare();s.resizeCanvas();parent.postMessage({mf:1,t:'ready'},'*')};addEventListener('load',()=>setTimeout(hi,50))}
+const hi=()=>{const s=window.sim;if(!s)return setTimeout(hi,60);s.resetView=()=>view(s);const f=$('chk-show-forces');if(f&&f.checked)f.click();window.__moduleD.prepare();grid(s,160,90);s.resizeCanvas();parent.postMessage({mf:1,t:'ready'},'*')};addEventListener('load',()=>setTimeout(hi,50))}
 </script>
 </body>
 </html>

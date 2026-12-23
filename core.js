@@ -15,6 +15,24 @@ let GP = null; const pcache = new Map();
 C.setGP = g => { GP = g; pcache.clear(); };
 C.hasGP = () => !!GP;
 C.rankSet = () => GP.rank;
+
+/* ---------- aerofoil polars: verified XFOIL library from MissionFoil ---------- */
+// LIB[code][Re in thousands] = { a, cl, cd, m: [Cl/Cd max, Cl max, stall], legacy }. Points where XFOIL stopped converging repeat
+// the last value; they are trimmed here. Curves are then sampled every degree from -5 to 20 like the predictor's, with a plain
+// continuation outside the data; from and to give the range that XFOIL really covers.
+let LIB = null;
+C.setLib = d => { LIB = {}; pcache.clear(); for (const code in d) LIB[code] = Object.keys(d[code]).map(k => { const { a, cl, cd, m, legacy } = d[code][k]; let i = 0, j = a.length - 1; while (i < j - 4 && cl[i] === cl[i + 1]) i++; while (j > i + 4 && cl[j] === cl[j - 1]) j--;
+  const X = a.slice(i, j + 1), L = cl.slice(i, j + 1), D = cd.slice(i, j + 1), G = [], H = [], n = X.length - 1, s = Math.max(.05, Math.min(.13, (L[3] - L[0]) / (X[3] - X[0])));
+  for (let q = -5; q <= 20; q++) { const lo = X[0] - q, hi = q - X[n]; G.push(lo > 0 ? L[0] - s * lo : hi > 0 ? L[n] - .05 * hi : C.at(X, L, q)); H.push(lo > 0 ? D[0] + .0016 * lo ** 1.5 : hi > 0 ? D[n] + .012 * hi : C.at(X, D, q)); }
+  return { re: k * 1000, cl: G, cd: H, ld: m[0], cm: m[1], st: m[2], from: X[0], to: X[n], legacy: !!legacy, open: L[n] === Math.max(...L) }; }).sort((p, q) => p.re - q.re); };
+C.hasLib = code => !!LIB && (code === undefined || !!LIB[code]);
+C.libSet = () => LIB ? Object.keys(LIB) : [];
+function libPolar(code, re) {
+  const v = LIB[code]; let i = 0; while (i < v.length - 2 && re > v[i + 1].re) i++; const p = v[i], q = v[Math.min(i + 1, v.length - 1)], t = p === q ? 0 : Math.max(0, Math.min(1, (re - p.re) / (q.re - p.re))), mix = (a, b) => a + (b - a) * t, mk = k => p[k].map((x, j) => mix(x, q[k][j]));
+  const used = t === 0 ? [p] : t === 1 ? [q] : [p, q], aoa = p.cl.map((_, j) => j - 5), cl = mk('cl'), cd = mk('cd'), ld = cl.map((x, j) => x / cd[j]), stall = mix(p.st, q.st);
+  let n = 0, sx = 0, sy = 0, xx = 0, xy = 0; aoa.forEach((x, j) => { if (x < Math.max(-2, used[0].from) || x > 6) return; n++; sx += x; sy += cl[j]; xx += x * x; xy += x * cl[j]; }); const slope = (n * xy - sx * sy) / (n * xx - sx * sx);
+  return { code, re, aoa, cl, cd, clmax: mix(p.cm, q.cm), cdmin: Math.min(...cd), ldmax: mix(p.ld, q.ld), stall, opt: aoa[ld.indexOf(Math.max(...ld))], slope, a0: (sx - sy / slope) / n, lib: used.map(u => u.re), from: Math.max(...used.map(u => u.from)), to: Math.min(...used.map(u => u.to)), legacy: used.some(u => u.legacy), open: used.some(u => u.open) };
+}
 function gpEval(m, x) {
   const n = m.alpha.length, X = m.X, xs = [0, 1, 2, 3].map(k => (x[k] - m.mu[k]) / m.sd[k]); let sum = 0;
   for (let i = 0; i < n; i++) {
@@ -36,9 +54,11 @@ function spline(xs, ys) {
   };
 }
 C.RE = [200000, 600000];
-C.polar = (code, Re) => {
-  const re = Math.round(Math.max(C.RE[0], Math.min(C.RE[1], Re)) / 5000) * 5000, key = code + re;
+// src 'lib' uses the XFOIL library where it has the section, otherwise the predictor
+C.polar = (code, Re, src) => {
+  const re = Math.round(Math.max(C.RE[0], Math.min(C.RE[1], Re)) / 5000) * 5000, lib = src === 'lib' && C.hasLib(code), key = code + re + lib;
   if (pcache.has(key)) return pcache.get(key);
+  if (lib) { const r = libPolar(code, re); pcache.set(key, r); return r; }
   const x = [+code[0], +code[1], +code.slice(2), re / 1e5], p = {};
   for (const k in GP.targets) p[k] = gpEval(GP.targets[k], x);
   const kn = Object.keys(GP.anchors).map(Number).sort((a, b) => a - b);
@@ -53,21 +73,46 @@ C.polar = (code, Re) => {
   pcache.set(key, r); if (pcache.size > 600) pcache.delete(pcache.keys().next().value); return r;
 };
 C.at = (xs, ys, x) => { const n = xs.length; if (x <= xs[0]) return ys[0]; if (x >= xs[n - 1]) return ys[n - 1]; let i = 0; while (x > xs[i + 1]) i++; return ys[i] + (ys[i + 1] - ys[i]) * (x - xs[i]) / (xs[i + 1] - xs[i]); };
-C.cdAtCl = (p, cl) => C.at(p.aoa, p.cd, Math.max(-5, Math.min(p.stall, p.a0 + cl / p.slope)));
+// angle for a lift coefficient: XFOIL curves are read back directly, predictor curves use their fitted slope
+C.aAtCl = (p, cl) => { if (p.lib) { const n = Math.min(24, Math.ceil(p.stall) + 4); if (cl <= p.cl[0]) return -5; for (let i = 0; i < n; i++) if (cl <= p.cl[i + 1]) return i - 5 + (cl - p.cl[i]) / (p.cl[i + 1] - p.cl[i]); } return Math.max(-5, Math.min(p.stall, p.lib ? p.stall : p.a0 + cl / p.slope)); };
+C.cdAtCl = (p, cl) => C.at(p.aoa, p.cd, C.aAtCl(p, cl));
 const kind = c => { const M = +c[0], t = +c.slice(2); return !M ? 'Symmetric' : t >= 18 ? 'Thick' : M >= 6 ? 'High camber' : t <= 9 ? 'Thin' : 'Cambered'; };
 C.kind = kind;
+// w: ranking weights for endurance, stability and low stall speed; t: least thickness, % chord, for a spar that can be built
+// motor setup. type holds the older single choice (nose, push, twin, quad, lift); push and vt extend it to pushers on the wing and lift props with any cruise setup
+C.drive = s => { const M = s.motor, n = M.type === 'twin' ? 2 : M.type === 'quad' ? 4 : 1; return { n, push: n === 1 ? M.type !== 'nose' : !!M.push, lift: s.booms.on && (M.type === 'lift' || !!M.vt) }; };
+// changing the number of props keeps the total disc area (unless lift props share the diameter), and moves wing props clear of the fuselage and booms
+C.setDrive = (s, o) => { const a = C.drive(s), d = { ...a, ...o }, M = s.motor; if (d.n !== a.n && !d.lift) M.d = Math.max(80, Math.min(900, Math.round(M.d * Math.sqrt(a.n / d.n) / 5) * 5)); M.type = d.n === 4 ? 'quad' : d.n === 2 ? 'twin' : d.push ? 'push' : 'nose'; M.push = d.push; M.vt = d.lift && s.booms.on;
+  if (d.n > 1) { const gap = M.d / 2 + 10, body = Math.max(...s.body.w) / 2 + gap; M.y = Math.max(M.y, body); if (s.booms.on && Math.abs(M.y - s.booms.y) < gap + s.booms.d / 2) { const out = s.booms.y + gap + s.booms.d / 2; M.y = out; } M.y = Math.round(Math.min(M.y, s.wing.span / 2) / 5) * 5; } };
 C.MISSIONS = {
-  Surveillance: { w: [.5, .25, .25], ok: c => +c[0] >= 1 && +c[0] <= 5 && +c.slice(2) >= 10 && +c.slice(2) <= 17, why: 'long flights, so lift-to-drag matters most' },
-  Mapping: { w: [.4, .3, .3], ok: c => ['Cambered', 'Thin'].includes(kind(c)), why: 'slow, steady flight with a forgiving stall' },
-  Cargo: { w: [.2, .6, .2], ok: c => !['Symmetric', 'Thin'].includes(kind(c)), why: 'heavy loads, so maximum lift matters most' },
-  Racing: { w: [.6, .2, .2], ok: c => ['Symmetric', 'Thin'].includes(kind(c)), why: 'high speed, so low drag matters most' },
-  'General use': { w: [.34, .33, .33], ok: () => true, why: 'an even balance of efficiency, lift and stall' }
+  Surveillance: { w: [.5, .35, .15], t: 10, why: 'long flights with a steady camera' },
+  Mapping: { w: [.4, .45, .15], t: 9, why: 'slow, level flight that holds its attitude' },
+  Cargo: { w: [.35, .25, .4], t: 12, why: 'heavy loads, so a low stall speed matters most' },
+  Racing: { w: [.75, .15, .1], t: 6, why: 'high speed, so low drag matters most' },
+  'General use': { w: [.4, .4, .2], t: 9, why: 'an even balance of efficiency and stability' }
 };
-C.rank = (mission, Re) => {
-  const M = C.MISSIONS[mission], d = GP.rank.filter(M.ok).map(code => { const p = C.polar(code, Re); return { code, ld: p.ldmax, cl: p.clmax, st: p.stall }; });
-  const n = k => { const v = d.map(a => a[k]), lo = Math.min(...v), hi = Math.max(...v); return x => hi === lo ? .5 : (x - lo) / (hi - lo); }, a = n('ld'), b = n('cl'), c = n('st');
-  d.forEach(o => o.score = 100 * (M.w[0] * a(o.ld) + M.w[1] * b(o.cl) + M.w[2] * c(o.st)));
-  return d.sort((p, q) => q.score - p.score);
+C.setMission = (s, m) => { s.mission = m; s.rankW = [...C.MISSIONS[m].w]; s.goal.thick = C.MISSIONS[m].t; };
+// section pitching moment about the quarter chord, thin aerofoil theory
+C.cm0 = code => { const f = C.naca(code), N = 200; let a = 0, b = 0; for (let i = 0; i < N; i++) { const h = PI * (i + .5) / N, d = f.dy((1 - Math.cos(h)) / 2); a += d * Math.cos(h); b += d * Math.cos(2 * h); } return -PI / 4 * (a - b) * 2 / N; };
+// share of peak lift lost 2 degrees past the stall, from XFOIL whichever source is chosen: the predictor gives every section the same stall shape. NaN when unknown
+C.stallDrop = (code, Re) => { if (!C.hasLib(code)) return NaN; const p = C.polar(code, Re, 'lib'), k = p.cl.reduce((b, v, i) => v > p.cl[b] ? i : b, 0), f = n => p.aoa[k] + n <= p.to ? (p.cl[k] - p.cl[k + n]) / p.cl[k] : NaN, d = f(2); return isFinite(d) ? d : f(1) * 2; };
+// every section flown on this aircraft: trimmed endurance, stall speed, moment and angle left before the stall
+const rcache = new Map();
+const flown = (s, codes) => {
+  const k = JSON.stringify([s.config, s.body, s.wing, s.tail, s.canard, s.booms, s.motor, s.flight, s.trim, s.xwing, s.foilSrc, codes.length, codes[codes.length - 1]]); if (rcache.has(k)) return rcache.get(k);
+  const V = {}, tl = s.tail.type === 'none', hold = s.trim ? (tl ? 10 : 13) : null, L = codes.map(code => { const q = { ...s, foil: code }, ac = C.build(q), cam = +code[0] ? code.slice(0, 2) : '00', v = V[cam] || (V[cam] = C.vlm(ac, 9, 2)), r = C.analyse(q, ac, { v, hold, lite: true }), p = C.polar(code, r.cr.Re, s.foilSrc);
+    const cm = C.cm0(code), drop = C.stallDrop(code, r.cr.Re), gap = r.aS - r.cr.al, u = v => Math.max(0, Math.min(1, v)), lim = r.trim.part === 'elevon' ? 15 : 10;
+    return { code, thick: +code.slice(2), min: r.ok ? r.min : 0, km: r.ok ? r.km : 0, LD: r.cr.LD, vs: r.Vs, cm, gap, defl: r.trim.d, held: Math.abs(r.trim.d) <= lim, drop, stab: 100 * (.4 * u(1 - Math.abs(cm) / (tl && !s.canard.on ? .1 : .15)) + .35 * u((gap - 4) / 10) + .25 * (isFinite(drop) ? u(1 - drop / .2) : .5)), ld: p.ldmax, cl: p.clmax, st: p.stall, ok: r.ok }; });
+  rcache.set(k, L); if (rcache.size > 12) rcache.delete(rcache.keys().next().value); return L;
+};
+// ranking. Endurance: 100 for the longest, 0 at half of it. Stability: 40 % small pitching moment, 35 % angle left before the stall at cruise, 25 % gentle stall. Stall speed: 100 for the lowest, 0 at 1.4 times it.
+// Sections that meet the endurance, stall speed, thickness and trim limits always come first
+C.rank = (s, extra) => {
+  const codes = [...(s.foilSrc === 'lib' && LIB ? C.libSet() : GP.rank)]; if (extra && !codes.includes(extra)) codes.push(extra);
+  const L = flown(s, codes).map(o => ({ ...o })), g = s.goal, W = s.rankW, pool = L.filter(o => o.ok && o.held && o.thick >= g.thick), of = pool.length ? pool : L, top = Math.max(1, ...of.map(o => o.min)), low = Math.min(...of.map(o => o.vs)), u = v => Math.max(0, Math.min(100, v));
+  L.forEach(o => { o.top = top; o.low = low; o.eff = u(200 * o.min / top - 100); o.slow = u(100 * (1.4 - o.vs / low) / .4); o.score = W[0] * o.eff + W[1] * o.stab + W[2] * o.slow; o.why = !o.ok ? 'below stall' : o.thick < g.thick ? 'too thin' : !o.held ? 'cannot trim' : o.min < g.min ? 'endurance short' : o.vs > g.vs ? 'stalls too fast' : ''; o.meets = !o.why; o.tier = o.meets ? 0 : ['endurance short', 'stalls too fast'].includes(o.why) ? 1 : 2; });
+  L.forEach(o => { o.front = o.tier < 2 && !L.some(q => q.tier <= o.tier && q !== o && q.min >= o.min && q.stab >= o.stab && (q.min > o.min || q.stab > o.stab)); });
+  return L.sort((p, q) => p.tier - q.tier || q.score - p.score);
 };
 
 /* ---------- NACA 4-digit shape ---------- */
@@ -105,8 +150,8 @@ C.flow2d = (code, aDeg) => {
   return { cp, lines, cl: 2 * g * perim };
 };
 // dense LU with partial pivoting, several right-hand sides
-function solve(A, B, n) {
-  for (let k = 0; k < n; k++) {
+function solve(A, B, n, tick) {
+  for (let k = 0; k < n; k++) { if (tick && !(k & 15)) tick(1 - (1 - k / n) ** 3);
     let p = k, m = Math.abs(A[k * n + k]); for (let i = k + 1; i < n; i++) { const v = Math.abs(A[i * n + k]); if (v > m) { m = v; p = i; } }
     if (p !== k) { for (let j = 0; j < n; j++) { const t = A[k * n + j]; A[k * n + j] = A[p * n + j]; A[p * n + j] = t; } for (const b of B) { const t = b[k]; b[k] = b[p]; b[p] = t; } }
     const d = 1 / (A[k * n + k] || 1e-12), K = k * n;
@@ -163,7 +208,7 @@ C.build = s => {
   if (s.xwing) { const g = 45 * RAD, sl = hs; W.push(mkSurf({ ...base, name: 'Upper wings', s: sl, g, main: 1, rb: rb * .8 }), mkSurf({ ...base, name: 'Lower wings', s: sl, g: -g, main: 1, rb: rb * .8 })); }
   else W.push(mkSurf({ ...base, name: 'Wing', s: hs / Math.cos(w.dih * RAD), g: w.dih * RAD, main: 1 }));
   const wl = W[0], tip = station(wl, 1);
-  if (w.let > 0) W.push(mkSurf({ part: 'wing', name: 'Winglets', le: [tip.x, tip.y - .001, tip.z], cr: m(w.ct) * .95, ct: m(w.ct) * .5, dx: m(w.let) * .6, s: m(w.let), g: 82 * RAD, mirror: true, code: '0010', fin: 1 }));
+  if (w.let > 0) W.push(mkSurf({ part: 'wing', name: 'Winglets', le: [tip.x, tip.y, tip.z], cr: m(w.ct) * .95, ct: m(w.ct) * .5, dx: m(w.let) * .6, s: m(w.let), g: 82 * RAD, mirror: true, code: '0010', fin: 1 }));
   const atW = y => { const e = Math.min(1, y / (wl.s * Math.cos(wl.g))); return station(wl, e); };
   if (s.booms.on) { const y = s.booms.y, st = atW(m(y)); for (const k of [1, -1]) B.push(pod('Booms', 'booms', s.booms.x, k * y, st.z * 1000, s.booms.len, s.booms.d / 2, 1)); }
   const boomZ = s.booms.on ? atW(m(s.booms.y)).z : 0;
@@ -174,14 +219,13 @@ C.build = s => {
     if (t.type === 'h') { const y = s.booms.on ? m(s.booms.y) : sp; W.push(mkSurf({ ...T, name: 'Tailplane', le: [tx, 0, zt], cr: c, ct: c, dx: 0, s: y, g: 0, mirror: true, round: 0.001 })); W.push(mkSurf({ part: 'tail', name: 'Fins', le: [tx - fc * .1, y, zt], cr: fc, ct: fc * .6, dx: fh * .4, s: fh, g: PI / 2, mirror: true, fin: 1 })); }
   }
   if (s.canard.on) W.push(mkSurf({ part: 'canard', name: 'Canard', le: [m(s.canard.x), 0, m(s.canard.z)], cr: m(s.canard.c), ct: m(s.canard.c) * .7, dx: m(s.canard.c) * .2, s: m(s.canard.span) / 2, g: 0, mirror: true, inc: s.canard.inc, code: '2410' }));
-  const M = s.motor, D = m(M.d), prop = (x, y, z, up, lift) => R.push({ x, y, z, D, up: !!up, lift: !!lift }), nac = (x, y, z, len, r) => B.push(pod('Motor pods', 'motor', x, y, z, len, r, .8));
-  const zc = u => main.c(u);
-  if (M.type === 'nose') prop(-.012, 0, zc(0));
-  if (M.type === 'push' || M.type === 'lift') prop(main.L + .012, 0, zc(1));
-  if (M.type === 'twin') { const y = Math.max(m(M.y), D * .3), st = atW(y); for (const k of [1, -1]) { nac((st.x - .3 * st.c) * 1000, k * y * 1000, st.z * 1000, st.c * 900, 17); prop(st.x - .3 * st.c - .008, k * y, st.z); } }
-  if (M.type === 'lift') for (const k of [1, -1]) { const x1 = m(s.booms.x) + .03, x2 = m(s.booms.x + s.booms.len) - .03 - (s.tail.type === 'h' ? m(t.c) * 1.6 : 0); prop(x1, k * m(s.booms.y), boomZ + m(s.booms.d) / 2 + .02, 1, 1); prop(x2, k * m(s.booms.y), boomZ + m(s.booms.d) / 2 + .02, 1, 1); }
-  if (M.type === 'quad') W.filter(q => q.main).forEach(q => { const e = s.xwing ? 1 : .62, st = station(q, e); for (const k of [1, -1]) { nac((st.x - .25 * st.c) * 1000, k * st.y * 1000, st.z * 1000, st.c * 1500, 20); prop(st.x - .25 * st.c - .008, k * st.y, st.z, 0, 1); } });
-  if (M.type === 'twin' && s.sitter) R.forEach(r => r.lift = true);
+  // cruise props: one on the centre line, or two or four on the wing, each pulling or pushing. blow is the wing area in a puller's slipstream, body the part behind it
+  const M = s.motor, D = m(M.d), dr = C.drive(s), prop = (x, y, z, o) => R.push({ x, y, z, D, up: false, lift: !!s.sitter, push: dr.push, blow: 0, body: null, ...o }), nac = (x, y, z, len, r) => { const b = pod('Motor pods', 'motor', x, y, z, len, r, .8); B.push(b); return b; };
+  const zc = u => main.c(u), onWing = (st, y, len, r, back) => { for (const k of [1, -1]) { const x0 = st.x + (dr.push ? .35 : -back) * st.c, b = nac(x0 * 1000, k * y * 1000, st.z * 1000, st.c * len, r); prop(dr.push ? x0 + b.L + .008 : x0 - .008, k * y, st.z, { body: b, blow: D * st.c }); } };
+  if (dr.n === 1) dr.push ? prop(main.L + .012, 0, zc(1)) : prop(-.012, 0, zc(0), { body: main, blow: Math.max(0, D - 2 * main.am) * cw });
+  else if (s.xwing && dr.n === 4) W.filter(q => q.main).forEach(q => { const st = station(q, 1); onWing(st, st.y, 1500, 20, .25); });
+  else { const y = Math.max(m(M.y), D * .3); onWing(atW(y), y, 900, 17, .3); if (dr.n === 4) { const y2 = Math.min(hs * .97, y + 1.1 * D); onWing(atW(y2), y2, 900, 17, .3); } }
+  if (dr.lift) for (const k of [1, -1]) { const x1 = m(s.booms.x) + .03, x2 = m(s.booms.x + s.booms.len) - .03 - (s.tail.type === 'h' ? m(t.c) * 1.6 : 0), z = boomZ + m(s.booms.d) / 2 + .02; for (const x of [x1, x2]) prop(x, k * m(s.booms.y), z, { up: true, lift: true, push: false }); }
   let S = 0, mac = 0; W.filter(q => q.main).forEach(q => { const a = q.area * Math.cos(q.g); S += a; mac += a * q.mac; }); mac /= S;
   const span = 2 * hs * (s.xwing ? Math.cos(45 * RAD) : 1);
   return { bodies: B, surfs: W, props: R, S, mac, span, AR: span * span / S, main, wing: wl };
@@ -197,15 +241,26 @@ C.skin = (ac, nb, na, ns, nc) => {
   return out;
 };
 
+/* ---------- side view for the 2D tunnel ---------- */
+// closed outlines [x, z] in metres on the centre plane: fuselage, wing root, tailplane, front wing. Fins, winglets, props and booms stand
+// upright or off centre, so they are left out. thin is the least section thickness in metres, for coarse grids
+C.sideView = (s, thin = 0, noBody) => {
+  const ac = C.build(s), out = [], b = ac.main; if (!noBody) { const up = [], lo = []; for (let i = 0; i <= 44; i++) { const u = (1 - Math.cos(PI * i / 44)) / 2, x = b.x0 + u * b.L, z = b.z0 + b.c(u), h = Math.max(thin / 2 * Math.sin(PI * i / 44), b.b(u)); up.push([x, z + h]); lo.push([x, z - h]); } out.push(up.concat(lo.reverse())); }
+  for (const S of ac.surfs) { if (S.fin) continue; const st = station(S, 0), t = Math.max(1, thin / st.c / (+S.code.slice(2) / 100)); if (out.some(o => o.S && o.S.part === S.part)) continue; const o = C.foil(S.code, 26).map(p => { const yc = S.f.yc(p[0]), q = wingPoint(S, st, p[0], yc + (p[1] - yc) * t, 1); return [q[0], q[2]]; }); o.S = S; out.push(o); }
+  return out;
+};
+
 /* ---------- vortex lattice ---------- */
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-function lattice(ac, ns, nc) {
+// strips are cosine spaced with control points at the middle angle, which is exact for an elliptic loading
+// curved puts the vortices on the camber line for drawing; otherwise they sit on the flat chord plane, so legs meet exactly at a winglet or wing joint
+function lattice(ac, ns, nc, curved) {
   const P = [], strips = [];
   ac.surfs.forEach((S, si) => { const n = S.main ? ns : Math.max(3, ns * .5 | 0), k = S.main ? nc : Math.max(1, nc >> 1), len = S.s;
-    for (const sd of S.mirror ? [1, -1] : [1]) for (let i = 0; i < n; i++) { const e0 = Math.sin(PI / 2 * i / n), e1 = Math.sin(PI / 2 * (i + 1) / n), A = station(S, e0), B = station(S, e1), M = station(S, (e0 + e1) / 2), st = { S, si, c: M.c, ds: (e1 - e0) * len, idx: [], main: S.main, sd, e: (e0 + e1) / 2, y: M.y * sd, z: M.z };
-      for (let j = 0; j < k; j++) { const q = (j + .25) / k, v = (j + .75) / k, z0 = S.f.yc(q); let a = wingPoint(S, A, q, z0, sd), b = wingPoint(S, B, q, z0, sd); if (sd < 0) [a, b] = [b, a];
+    for (const sd of S.mirror ? [1, -1] : [1]) for (let i = 0; i < n; i++) { const g = S.fin ? q => (1 - Math.cos(PI * q)) / 2 : q => Math.sin(PI / 2 * q), e0 = g(i / n), e1 = g((i + 1) / n), em = g((i + .5) / n), A = station(S, e0), B = station(S, e1), M = station(S, em), st = { S, si, c: M.c, ds: (e1 - e0) * len, idx: [], main: S.main, sd, e: em, f: (em - e0) / (e1 - e0), y: M.y * sd, z: M.z };
+      for (let j = 0; j < k; j++) { const q = (j + .25) / k, v = (j + .75) / k, z0 = curved ? S.f.yc(q) : 0, lay = curved ? s => s : s => ({ ...s, th: 0 }); let a = wingPoint(S, lay(A), q, z0, sd), b = wingPoint(S, lay(B), q, z0, sd); if (sd < 0) [a, b] = [b, a];
         const sl = Math.atan(S.f.dy(v)) - M.th, nn = [-Math.sin(sl), -sd * Math.sin(S.g) * Math.cos(sl), Math.cos(S.g) * Math.cos(sl)]; // tilt by camber slope less incidence
-        st.idx.push(P.length); P.push({ a, b, cp: wingPoint(S, M, v, S.f.yc(v), sd), n: nn, l: [b[0] - a[0], b[1] - a[1], b[2] - a[2]], m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], st, core: M.c / k * .12 }); }
+        st.idx.push(P.length); P.push({ a, b, cp: wingPoint(S, lay(M), v, curved ? S.f.yc(v) : 0, sd), n: nn, l: [b[0] - a[0], b[1] - a[1], b[2] - a[2]], m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], st, core: M.c / k * .12 }); }
       strips.push(st); } });
   return { P, strips };
 }
@@ -219,43 +274,69 @@ function shoe(p, x, y, z, o, bound, core) {
   v += fa * az - fb * bz; w += -fa * ay + fb * by; // inbound leg at a, outbound leg at b
   o[0] = u * k; o[1] = v * k; o[2] = w * k;
 }
-C.vlm = (ac, ns, nc) => {
-  const { P, strips } = lattice(ac, ns, nc), n = P.length, A = new Float64Array(n * n), o = [0, 0, 0];
-  for (let i = 0; i < n; i++) { const q = P[i]; for (let j = 0; j < n; j++) { shoe(P[j], q.cp[0], q.cp[1], q.cp[2], o, true, 1e-5); A[i * n + j] = o[0] * q.n[0] + o[1] * q.n[1] + o[2] * q.n[2]; } }
-  const R = [0, 1, 2].map(k => Float64Array.from(P, p => -p.n[k])); solve(A, R, n);
+// a real wake is a sheet, so legs from another part's wake are softened over a strip width: a tail level with the wing would otherwise see spikes
+const soft = t => Math.max(t.ds * .5, t.S.s * .05);
+C.vlm = (ac, ns, nc, curved) => {
+  const { P, strips } = lattice(ac, ns, nc, curved), n = P.length, A = new Float64Array(n * n), o = [0, 0, 0];
+  for (let i = 0; i < n; i++) { const q = P[i]; for (let j = 0; j < n; j++) { shoe(P[j], q.cp[0], q.cp[1], q.cp[2], o, true, P[j].st.S.part === q.st.S.part ? 1e-5 : soft(P[j].st)); A[i * n + j] = o[0] * q.n[0] + o[1] * q.n[1] + o[2] * q.n[2]; } }
+  const R = [0, 1, 2].map(k => Float64Array.from(P, p => -p.n[k]));
+  // fourth column: one degree of pitch control. The tail or front wing turns as a whole; without either, elevons on the rear outer wing
+  const ctl = ac.surfs.some(q => q.part === 'tail' && !q.fin) ? 'tail' : ac.surfs.some(q => q.part === 'canard') ? 'canard' : 'elevon', turns = p => ctl === 'elevon' ? p.st.main && !p.st.S.fin && p.st.e > .4 && P[p.st.idx[p.st.idx.length - 1]] === p : p.st.S.part === ctl && !p.st.S.fin;
+  R.push(Float64Array.from(P, p => turns(p) ? -Math.cos(p.st.S.g) * RAD : 0)); solve(A, R, n);
   const N = strips.length, T = new Float64Array(N * N); // far-wake normal wash
-  strips.forEach((s, i) => { const sg = Math.sin(s.S.g) * s.sd, cg = Math.cos(s.S.g); strips.forEach((t, j) => { const p = P[t.idx[0]], q = P[s.idx[0]], ym = (q.a[1] + q.b[1]) / 2, zm = (q.a[2] + q.b[2]) / 2, c2 = (Math.min(s.ds, t.ds) * .1) ** 2, f = (y, z) => { const dy = ym - y, dz = zm - z, r = dy * dy + dz * dz + (s.si === t.si ? 1e-12 : c2); return [dz / r, -dy / r]; }, a = f(p.a[1], p.a[2]), b = f(p.b[1], p.b[2]); T[i * N + j] = ((a[0] - b[0]) * -sg + (a[1] - b[1]) * cg) / (2 * PI); }); });
-  // forces per unit dynamic pressure at angle a (deg) and sideslip b (deg)
-  const at = (aD, bD = 0) => { const a = aD * RAD, b = bD * RAD, U = [Math.cos(a) * Math.cos(b), -Math.sin(b), Math.sin(a) * Math.cos(b)], G = new Float64Array(n); for (let i = 0; i < n; i++) G[i] = R[0][i] * U[0] + R[1][i] * U[1] + R[2][i] * U[2];
+  strips.forEach((s, i) => { const sg = Math.sin(s.S.g) * s.sd, cg = Math.cos(s.S.g); strips.forEach((t, j) => { const p = P[t.idx[0]], q = P[s.idx[0]], h = s.sd < 0 ? 1 - s.f : s.f, ym = q.a[1] + (q.b[1] - q.a[1]) * h, zm = q.a[2] + (q.b[2] - q.a[2]) * h, c2 = s.S.part === t.S.part ? 1e-12 : soft(t) ** 2, f = (y, z) => { const dy = ym - y, dz = zm - z, r = dy * dy + dz * dz + c2; return [dz / r, -dy / r]; }, a = f(p.a[1], p.a[2]), b = f(p.b[1], p.b[2]); T[i * N + j] = ((a[0] - b[0]) * -sg + (a[1] - b[1]) * cg) / (2 * PI); }); });
+  // forces per unit dynamic pressure at angle a, sideslip b and control deflection d (deg)
+  const at = (aD, bD = 0, dD = 0) => { const a = aD * RAD, b = bD * RAD, U = [Math.cos(a) * Math.cos(b), -Math.sin(b), Math.sin(a) * Math.cos(b)], G = new Float64Array(n); for (let i = 0; i < n; i++) G[i] = R[0][i] * U[0] + R[1][i] * U[1] + R[2][i] * U[2] + R[3][i] * dD;
     let F = [0, 0, 0], My = 0; const cl = [], gs = [];
     strips.forEach(s => { let g = 0; for (const i of s.idx) { const f = cross(U, P[i].l), m = 2 * G[i]; F[0] += f[0] * m; F[1] += f[1] * m; F[2] += f[2] * m; My += -P[i].m[0] * f[2] * m + P[i].m[2] * f[0] * m; g += G[i]; } gs.push(g); cl.push(2 * g / s.c); });
     let Di = 0; strips.forEach((s, i) => { let w = 0; for (let j = 0; j < N; j++) w += T[i * N + j] * gs[j]; Di -= gs[i] * w * s.ds; });
     return { G, F, L: F[2] * Math.cos(a) - F[0] * Math.sin(a), Y: F[1], My, Di: Math.max(0, Di), cl, U }; };
-  return { P, strips, at, n };
+  return { P, strips, at, n, ctl };
 };
 
 /* ---------- whole-aircraft numbers ---------- */
 C.CHEM = { lipo: ['LiPo', 3.7, 165, 25, 80], lihv: ['LiPo high voltage', 3.85, 175, 20, 80], li18: ['Li-ion 18650', 3.6, 200, 5, 90], li21: ['Li-ion 21700', 3.6, 230, 3, 90], semi: ['Semi-solid Li-ion', 3.7, 320, 3, 90], lfp: ['LiFePO4', 3.2, 105, 10, 90] };
-const cf = Re => .455 / Math.pow(Math.log10(Math.max(1e5, Re)), 2.58);
-C.analyse = (s, ac = C.build(s)) => {
+const cf = C.cf = Re => .455 / Math.pow(Math.log10(Math.max(1e5, Re)), 2.58);
+// o.v reuses a lattice, o.hold places the battery for that static margin, o.lite skips the speed sweep (all for ranking)
+const WAKE = .03; // assumed; textbooks give 2 to 5 %
+C.analyse = (s, ac = C.build(s), o = {}) => {
   const f = s.flight, ch = C.CHEM[f.chem], air = C.air(f.alt), volt = f.cells * ch[1], wh = volt * f.mah / 1000, mb = wh / ch[2], mass = f.struct + f.pay + mb, W = mass * 9.80665;
   let sm = 0, sx = 0; const add = (m, x) => { sm += m; sx += m * x; };
   ac.bodies.forEach(b => add(b.wet * 1.3, b.xc)); ac.surfs.forEach(q => { const st = station(q, .45); add(q.area * 2, st.x + st.c * .42); });
-  const pm = .06 * sm / 1; ac.props.forEach(p => add(pm, p.x)); const xs = sx / sm, xb = f.xb / 1000, xp = f.xp / 1000, xcg = (f.struct * xs + f.pay * xp + mb * xb) / mass;
-  const v = C.vlm(ac, 9, 2), A0 = v.at(0), A4 = v.at(4), S = ac.S, CL0 = A0.L / S, CLa = (A4.L - A0.L) / S / 4, dM = (A4.My - A0.My), dL = (A4.L - A0.L);
-  let munk = 0; ac.bodies.forEach(b => munk += 2 * b.vol * (b.fine > 4 ? .85 : .6) * 4 * RAD); const xnp = -(dM + munk) / dL, SM = (xnp - xcg) / ac.mac * 100;
+  // motors: 6 % of the airframe for each one that lifts the aircraft, and 6 % shared between cruise-only motors, whose total power does not depend on their number
+  const pm = .06 * sm, nc = ac.props.filter(p => !p.lift).length; ac.props.forEach(p => add(p.lift ? pm : pm / nc, p.x)); const xs = sx / sm, xp = f.xp / 1000; let xb = f.xb / 1000, xcg = (f.struct * xs + f.pay * xp + mb * xb) / mass;
+  const v = o.v || C.vlm(ac, 9, 2), A0 = v.at(0), A4 = v.at(4), S = ac.S, CL0 = A0.L / S, CLa = (A4.L - A0.L) / S / 4, dM = (A4.My - A0.My), dL = (A4.L - A0.L);
+  let munk = 0; ac.bodies.forEach(b => munk += 2 * b.vol * (b.fine > 4 ? .85 : .6) * 4 * RAD); const xnp = -(dM + munk) / dL; if (o.hold != null) { xb = Math.max(s.body.len * .05, Math.min(s.body.len * .92, ((xnp - o.hold / 100 * ac.mac) * mass - f.struct * xs - f.pay * xp) / mb * 1000)) / 1000; xcg = (f.struct * xs + f.pay * xp + mb * xb) / mass; } const SM = (xnp - xcg) / ac.mac * 100;
   // stall: first main-wing strip to reach the section limit
-  const clA = (r, i) => r.cl[i]; const stallAt = Re => { const cm = C.polar(s.foil, Re).clmax; let best = 40; v.strips.forEach((t, i) => { if (!t.main || t.e > .96) return; const a = clA(A0, i), k = (clA(A4, i) - a) / 4; if (k > 0) best = Math.min(best, (cm - a) / k); }); return best; };
+  const clA = (r, i) => r.cl[i]; const stallAt = Re => { const cm = C.polar(s.foil, Re, s.foilSrc).clmax; let best = 40; v.strips.forEach((t, i) => { if (!t.main || t.e > .96) return; const a = clA(A0, i), k = (clA(A4, i) - a) / 4; if (k > 0) best = Math.min(best, (cm - a) / k); }); return best; };
   let Vs = 10, aS = 12, CLm = 1; for (let i = 0; i < 6; i++) { aS = stallAt(air.rho * Vs * ac.mac / air.mu); CLm = Math.max(.2, CL0 + CLa * aS); Vs = Math.sqrt(2 * W / (air.rho * S * CLm)); }
-  const ind = [0, 1].map(() => 0), di = a => v.at(a).Di / S / .92, vtol = ac.props.some(p => p.lift);
-  const aero = (V, ang) => { const q = .5 * air.rho * V * V, past = ang === undefined ? 0 : Math.max(0, ang - aS), CL = ang === undefined ? W / q / S : past ? CLm - .04 * past : CL0 + CLa * ang, al = ang === undefined ? (CL - CL0) / CLa : ang, Re = air.rho * V * ac.mac / air.mu; let prof = 0; ac.surfs.forEach(t => { const r = air.rho * V * t.mac / air.mu, p = C.polar(t.code, r), lo = r < C.RE[0] ? Math.pow(C.RE[0] / Math.max(4e4, r), .35) : 1; prof += t.area / S * lo * C.cdAtCl(p, t.main ? Math.min(CL, p.clmax) : 0); });
-    let par = 0; ac.bodies.forEach(b => { const F = Math.max(2.5, b.fine); par += b.wet * cf(air.rho * V * b.L / air.mu) * (1 + 60 / F ** 3 + F / 400); }); par = 1.1 * (par + (.0012 + (ac.props.some(p => p.up) ? .003 : 0)) * Math.pow(mass / 2.5, 2 / 3)) / S;
-    const CDi = di(Math.max(-12, Math.min(aS, al))), CD = prof + par + CDi + .012 * past, Dg = q * S * CD; return { V, q, CL, al, Re, prof, par, ind: CDi, CD, D: Dg, LD: CL / CD, P: Dg * V / (f.eta / 100) + f.over }; };
-  const cr = aero(f.v), sw = []; const Vt = Math.max(f.v * 1.35, Vs * 2.4); for (let i = 0; i <= 26; i++) sw.push(aero(Vs * 1.05 + (Vt - Vs * 1.05) * i / 26));
+  // trimmed flight: angle and control deflection that give the lift with no moment about the centre of gravity. Induced drag is then quadratic in CL
+  const Ac = v.at(0, 0, 4), mom = (q, a) => (q.My + munk * a / 4 + xcg * q.F[2]) / S / ac.mac, m0 = mom(A0, 0), ma = (mom(A4, 4) - m0) / 4, md = (mom(Ac, 0) - m0) / 4, ld = (Ac.L - A0.L) / S / 4, det = CLa * md - ld * ma, bal = CL => { const x = CL - CL0; return [(x * md + ld * m0) / det, (-CLa * m0 - ma * x) / det]; };
+  const Q = [.2, .7, 1.2].map(CL => { const [a, d] = bal(CL); return v.at(a, 0, d).Di / S / .92; }), q2 = (Q[2] - 2 * Q[1] + Q[0]) / .5, q1 = (Q[2] - Q[0]) - 1.4 * q2, dT = CL => Math.max(0, Q[1] + q1 * (CL - .7) + q2 * (CL * CL - .49));
+  const di = a => v.at(a).Di / S / .92, vtol = ac.props.some(p => p.lift);
+  const aero = (V, ang) => { const q = .5 * air.rho * V * V, past = ang === undefined ? 0 : Math.max(0, ang - aS), CL = ang === undefined ? W / q / S : past ? CLm - .04 * past : CL0 + CLa * ang, al = ang === undefined ? (CL - CL0) / CLa : ang, Re = air.rho * V * ac.mac / air.mu; let prof = 0; ac.surfs.forEach(t => { const r = air.rho * V * t.mac / air.mu, p = C.polar(t.code, r, s.foilSrc), lo = r < C.RE[0] ? Math.pow(C.RE[0] / Math.max(4e4, r), .35) : 1; prof += t.area / S * lo * C.cdAtCl(p, t.main ? Math.min(CL, p.clmax) : 0); });
+    let par = 0; const fr = new Map(); ac.bodies.forEach(b => { const F = Math.max(2.5, b.fine), d = b.wet * cf(air.rho * V * b.L / air.mu) * (1 + 60 / F ** 3 + F / 400); par += d; fr.set(b, 1.1 * d / S); }); par = 1.1 * (par + (.0012 + (ac.props.some(p => p.up) ? .003 : 0)) * Math.pow(mass / 2.5, 2 / 3)) / S;
+    // a puller's slipstream runs faster by thrust over disc area (momentum theory), so what it washes has more friction. A pusher works in the wake of the airframe and loses WAKE of its efficiency instead
+    const pr = ac.props.filter(p => !p.up);
+    const CDi = ang === undefined ? dT(Math.min(CL, CLm)) : di(Math.max(-12, Math.min(aS, al))), C0 = prof + par + CDi + .012 * past, area = prof / ac.surfs.reduce((a, t) => a + t.area / S, 0);
+    let slip = 0; pr.forEach(p => { if (!p.push) slip += C0 * S / pr.length / (PI * p.D * p.D / 4) * ((fr.get(p.body) || 0) + area * p.blow / S); });
+    const CD = C0 + slip, eta = f.eta / 100 * (1 - (pr.length ? WAKE * pr.filter(p => p.push).length / pr.length : 0)), Dg = q * S * CD; return { V, q, CL, al, Re, prof, par, ind: CDi, slip, CD, D: Dg, LD: CL / CD, eta, P: Dg * V / eta + f.over }; };
+  const cr = aero(f.v), sw = []; const Vt = Math.max(f.v * 1.35, Vs * 2.4); if (o.lite) sw.push(cr); else for (let i = 0; i <= 26; i++) sw.push(aero(Vs * 1.05 + (Vt - Vs * 1.05) * i / 26));
   const usable = wh * f.soc / 100; let hover = null, Ec = usable; if (vtol) { let Ad = 0; ac.props.filter(p => p.lift).forEach(p => Ad += PI * p.D * p.D / 4); const Ph = Math.pow(W, 1.5) / Math.sqrt(2 * air.rho * Ad) / .6; hover = { P: Ph + f.over, min: usable * f.hover / 100 / (Ph + f.over) * 60 }; Ec *= 1 - f.hover / 100; }
-  const min = P => Ec / P * 60, bE = sw.reduce((a, b) => b.P < a.P ? b : a), bR = sw.reduce((a, b) => b.P / b.V < a.P / a.V ? b : a);
-  return { aero, v, munk, ac, air, volt, wh, mb, mass, W, xcg, xnp, SM, xs, Vs, aS, CLm, CL0, CLa, cr, sw, hover, vtol, min: min(cr.P), km: f.v * min(cr.P) * .06, bE: { V: bE.V, min: min(bE.P) }, bR: { V: bR.V, km: bR.V * min(bR.P) * .06 }, amp: cr.P / volt, crate: cr.P / volt / (f.mah / 1000), hc: hover ? hover.P / volt / (f.mah / 1000) : 0, cmax: ch[3], ok: f.v > Vs, wl: mass / S };
+  const min = P => Ec / P * 60, best = f => { let i = 0; sw.forEach((q, k) => { if (f(q) < f(sw[i])) i = k; }); if (!i || i === sw.length - 1) return sw[i]; const [a, b, c] = [f(sw[i - 1]), f(sw[i]), f(sw[i + 1])], q = aero(sw[i].V + (sw[1].V - sw[0].V) * (a - c) / (2 * (a - 2 * b + c))); return f(q) < b ? q : sw[i]; }, bE = best(q => q.P), bR = best(q => q.P / q.V);
+  const cC = Math.min(cr.CL, CLm), trim = { cm: m0 + ma * (cC - CL0) / CLa, d: bal(cC)[1], part: v.ctl };
+  return { src: s.foilSrc, aero, v, munk, trim, ac, air, volt, wh, mb, mass, W, xcg, xnp, SM, xs, Vs, aS, CLm, CL0, CLa, cr, sw, hover, vtol, min: min(cr.P), km: f.v * min(cr.P) * .06, bE: { V: bE.V, min: min(bE.P) }, bR: { V: bR.V, km: bR.V * min(bR.P) * .06 }, amp: cr.P / volt, crate: cr.P / volt / (f.mah / 1000), hc: hover ? hover.P / volt / (f.mah / 1000) : 0, cmax: ch[3], ok: f.v > Vs, wl: mass / S };
 };
+// design checks: [g pass | w caution | x fail, title, detail]
+C.checks = (s, r) => { const f = s.flight, fmt = (v, d = 0) => isFinite(v) ? v.toFixed(d).replace(/^-0(\.0+)?$/, '0$1') : '–', K = [], add = (c, a, b) => K.push([c, a, b]), sm = r.SM, v = r.cr.al, c = Math.max(r.crate, r.hc);
+  if (!r.ok) add('x', 'Level flight', `Not possible: cruise is ${f.v} m/s and stall is ${fmt(r.Vs, 1)} m/s.`); else add(f.v < r.Vs * 1.25 ? 'w' : 'g', 'Stall margin', `Cruise is ${fmt((f.v / r.Vs - 1) * 100)}% above stall. Keep 25% or more.`);
+  add(sm < 0 ? 'x' : sm < 5 || sm > 25 ? 'w' : 'g', 'Pitch stability', `Static margin ${fmt(sm, 1)}%. ${sm < 0 ? 'Unstable: move the battery forward.' : sm < 5 ? 'Low: aim for 5 to 20%.' : sm > 25 ? 'Nose-heavy: move the battery back.' : 'Target is 5 to 20%.'}`);
+  add(c > r.cmax ? 'x' : c > r.cmax * .7 ? 'w' : 'g', 'Battery current', `Peak ${fmt(c, 1)}C against a limit near ${r.cmax}C.`); if (r.ok) add(v < -2.5 || v > 6 ? 'w' : 'g', 'Cruise attitude', `Body sits at ${fmt(v, 1)}°.${v < -2.5 ? ' Lower the wing incidence or use less camber.' : v > 6 ? ' Raise the wing incidence or fly faster.' : ''}`);
+  if (r.ok) { const { d, part } = r.trim, n = { tail: 'tail', canard: 'front wing', elevon: 'elevons' }[part], a = Math.abs(d), hi = part === 'elevon' ? 8 : 3, max = part === 'elevon' ? 15 : 10; add(a > max ? 'x' : a > hi ? 'w' : 'g', 'Cruise trim', `${part === 'elevon' ? `Elevons ${fmt(a, 1)}° ${d < 0 ? 'up' : 'down'}` : `The ${n} needs ${fmt(a, 1)}° ${d < 0 ? 'less' : 'more'} incidence or elevator`} at cruise.${a > max ? ' That is more than the control can hold: use less camber or move the battery.' : a > hi ? (part === 'elevon' ? ' More washout or less camber would reduce it.' : ' Reset the incidence to free the elevator.') : ''}`); }
+  { const P = r.ac.props.filter(p => !p.up), M = r.ac.main, by = s.booms.y / 1000, b0 = s.booms.x / 1000, b1 = b0 + s.booms.len / 1000, hit = [];
+    P.forEach((p, i) => { const u = (p.x - M.x0) / M.L, y = Math.abs(p.y); if (y > .001 && u > 0 && u < 1 && Math.hypot(p.y, p.z - M.z0 - M.c(u)) < p.D / 2 + M.a(u)) hit.push('the fuselage'); if (s.booms.on && p.x > b0 && p.x < b1 && Math.abs(y - by) < p.D / 2 + s.booms.d / 2000 && (y < by - .02 || y > by + .02 || p.push)) hit.push('a boom'); P.forEach((q, j) => { if (j > i && Math.abs(p.x - q.x) < p.D * .3 && Math.hypot(p.y - q.y, p.z - q.z) < p.D) hit.push('another propeller'); }); });
+    add(hit.length ? 'x' : 'g', 'Propeller clearance', hit.length ? `A propeller hits ${[...new Set(hit)].join(' and ')}. Use a smaller diameter or move the motors.` : 'Propellers clear the fuselage, booms and each other.'); }
+  const R = r.cr.Re; add(R < 2e5 || R > 6e5 ? 'w' : 'g', 'Aerofoil data range', `Reynolds ${fmt(R / 1000)}k; the predictor covers 200k to 600k.${R < 2e5 ? ' Real lift will be lower and drag higher.' : ''}`); if (r.hover) add(r.hover.min < 1.5 ? 'w' : 'g', 'Hover reserve', `${fmt(r.hover.P)} W, ${fmt(r.hover.min, 1)} min from ${f.hover}% of the battery.`); return K; };
 // battery position (mm) that gives a target static margin
 C.balance = (s, target) => { const r = C.analyse(s), want = r.xnp - target / 100 * r.ac.mac; const x = (want * r.mass - s.flight.struct * r.xs - s.flight.pay * s.flight.xp / 1000) / r.mb * 1000; return x; };
 
@@ -282,34 +363,41 @@ function srcVel(p, x, y, z, o) { // unit-strength source quad
   o[0] = u * p.X[0] + v * p.Y[0] + w * p.n[0]; o[1] = u * p.X[1] + v * p.Y[1] + w * p.n[1]; o[2] = u * p.X[2] + v * p.Y[2] + w * p.n[2];
 }
 let fc = null;
+// velocity ratio on a flat plane, along the chord or across the wake; NaN inside the aircraft. Same extents for both solvers
+C.plane = (ac, o) => { const len = Math.max(ac.main.L, ...ac.surfs.map(t => t.le[0] + t.dx + t.ct)), p = o.at / 1000; return o.plane === 'wake' ? { u: [-.68 * ac.span, .68 * ac.span], v: [-.34 * ac.span, .34 * ac.span], pt: (a, b) => [p, a, b] } : { u: [-.35 * len, 1.9 * len], v: [-.56 * len, .56 * len], pt: (a, b) => [a, p, b] }; };
+C.solidAt = (ac, x, y, z) => ac.bodies.some(b => inBody(b, x, y, z, 1)) || ac.surfs.some(S => inSurf(S, x, y, z));
+function slice(ac, o, V, tick) { const F = C.plane(ac, o), w = 112, h = 56, d = new Float32Array(w * h * 3), q = [0, 0, 0]; for (let j = 0; j < h; j++) { tick(j / h); for (let i = 0; i < w; i++) { const p = F.pt(F.u[0] + (F.u[1] - F.u[0]) * i / (w - 1), F.v[0] + (F.v[1] - F.v[0]) * j / (h - 1)); if (C.solidAt(ac, ...p)) q.fill(NaN); else V(p[0], p[1], p[2], q); d.set(q, (i + j * w) * 3); } } return { w, h, d }; }
 C._srcVel = srcVel; C._panels = panels;
-C.flow3d = (s, opt) => {
+// tick(0 to 1) reports real progress: the skin matrix and its solution when the shape is new, then pressures, the field and each smoke line
+C.flow3d = (s, opt, tick = () => {}) => {
   const key = JSON.stringify([s.body, s.wing, s.tail, s.canard, s.booms, s.motor, s.xwing, s.foil]);
-  if (!fc || fc.key !== key) { const ac = C.build(s), det = s.xwing || ac.surfs.length > 3 ? { nb: 16, na: 12, ns: 6, nc: 7 } : { nb: 20, na: 14, ns: 8, nc: 8 }, { sk, Q } = panels(ac, det), act = Q.filter(q => !q.hid), n = act.length, M = new Float64Array(n * n), o = [0, 0, 0], v = C.vlm(ac, 9, 4), lat = v.P;
-    for (let i = 0; i < n; i++) { const p = act[i]; for (let j = 0; j < n; j++) { if (i === j) { M[i * n + j] = .5; continue; } srcVel(act[j], p.o[0], p.o[1], p.o[2], o); M[i * n + j] = o[0] * p.n[0] + o[1] * p.n[1] + o[2] * p.n[2]; } }
+  const cold = !fc || fc.key !== key, from = cold ? .45 : 0, late = p => tick(from + (1 - from) * p);
+  if (cold) { const ac = C.build(s), det = s.xwing || ac.surfs.length > 3 ? { nb: 16, na: 12, ns: 6, nc: 7 } : { nb: 20, na: 14, ns: 8, nc: 8 }, { sk, Q } = panels(ac, det), act = Q.filter(q => !q.hid), n = act.length, M = new Float64Array(n * n), o = [0, 0, 0], v = C.vlm(ac, 9, 4, true), lat = v.P;
+    for (let i = 0; i < n; i++) { if (!(i & 15)) tick(.2 * i / n); const p = act[i]; for (let j = 0; j < n; j++) { if (i === j) { M[i * n + j] = .5; continue; } srcVel(act[j], p.o[0], p.o[1], p.o[2], o); M[i * n + j] = o[0] * p.n[0] + o[1] * p.n[1] + o[2] * p.n[2]; } }
     const B = [0, 1, 2].map(k => { const U = [0, 0, 0]; U[k] = 1; const a = k === 0 ? [0, 0] : k === 1 ? [0, -90] : [90, 0], G = v.at(a[0], a[1]).G, b = new Float64Array(n); for (let i = 0; i < n; i++) { const p = act[i]; let q = dot(U, p.n); for (let j = 0; j < lat.length; j++) if (G[j]) { shoe(lat[j], p.o[0], p.o[1], p.o[2], o, true, lat[j].st.c * .09); q += G[j] * (o[0] * p.n[0] + o[1] * p.n[1] + o[2] * p.n[2]); } b[i] = -q; } return b; });
-    solve(M, B, n); fc = { key, ac, sk, Q, act, v, lat, B }; }
+    solve(M, B, n, p => tick(.25 + .2 * p)); fc = { key, ac, sk, Q, act, v, lat, B }; }
   const { ac, sk, Q, act, v, lat, B } = fc, r = v.at(opt.a, opt.b), U = r.U, n = act.length, sg = new Float64Array(n), o = [0, 0, 0]; for (let i = 0; i < n; i++) sg[i] = B[0][i] * U[0] + B[1][i] * U[1] + B[2][i] * U[2];
   const V = (x, y, z, out, skip = -1) => { let a = U[0], b = U[1], c = U[2]; for (let j = 0; j < lat.length; j++) { shoe(lat[j], x, y, z, o, true, lat[j].st.c * .09); a += r.G[j] * o[0]; b += r.G[j] * o[1]; c += r.G[j] * o[2]; } for (let j = 0; j < n; j++) { if (j === skip) continue; srcVel(act[j], x, y, z, o); a += sg[j] * o[0]; b += sg[j] * o[1]; c += sg[j] * o[2]; } out[0] = a; out[1] = b; out[2] = c; };
-  const q = [0, 0, 0], cp = new Map(); act.forEach((p, i) => { V(p.o[0], p.o[1], p.o[2], q, i); const vn = dot(q, p.n), t = Math.max(0, dot(q, q) - vn * vn); cp.set(p, Math.max(-3.5, 1 - t)); });
+  const q = [0, 0, 0], cp = new Map(); act.forEach((p, i) => { if (!(i & 31)) late(.05 * i / n); V(p.o[0], p.o[1], p.o[2], q, i); const vn = dot(q, p.n), t = Math.max(0, dot(q, q) - vn * vn); cp.set(p, Math.max(-3.5, 1 - t)); });
   // pressure on the skin, averaged to vertices
   const pos = [], val = []; sk.forEach((pt, k) => { const R = pt.rows.length, K = pt.rows[0].length, sum = new Float32Array(R * K), cnt = new Float32Array(R * K), here = []; for (const p of Q) if (p.k === k && !p.hid) { const c = cp.get(p); for (const [i, j] of [[p.i - 1, p.j - 1], [p.i - 1, p.j], [p.i, p.j], [p.i, p.j - 1]]) { sum[i * K + j] += c * p.area; cnt[i * K + j] += p.area; } here.push(p); } if (pt.body) for (let i = 0; i < R; i++) { const a = i * K, b = a + K - 1; sum[a] += sum[b]; cnt[a] += cnt[b]; sum[b] = sum[a]; cnt[b] = cnt[a]; } for (const p of here) { const c = [[p.i - 1, p.j - 1], [p.i - 1, p.j], [p.i, p.j], [p.i, p.j - 1]]; for (const h of [0, 1, 2, 0, 2, 3]) { const [i, j] = c[h], w = pt.rows[i][j]; pos.push(w[0], w[1], w[2]); val.push(sum[i * K + j] / (cnt[i * K + j] || 1)); } } });
   // smoke lines
   const len = Math.max(ac.main.L, ...ac.surfs.map(t => t.le[0] + t.dx + t.ct)), half = ac.span / 2, lines = [], xs = -.35 * len - .05, xe = len * 1.9 + .1, seeds = [];
-  seeds.push(...C.seeds(ac, opt));
+  if (!opt.nolines) seeds.push(...C.seeds(ac, opt));
   const step = (xe - xs) / 150, v1 = [0, 0, 0], v2 = [0, 0, 0];
-  for (const sd of seeds) { let x = xs, y = sd[0] - Math.tan(opt.b * RAD) * 0, z = sd[1] - Math.tan(opt.a * RAD) * (len * .45 - xs) * .85, t = 0; const L = [];
+  const field = opt.plane ? slice(ac, opt, V, p => late(.05 + (opt.nolines ? .95 : .2) * p)) : null, l0 = field ? .25 : .05;
+  for (const sd of seeds) { late(l0 + (1 - l0) * lines.length / seeds.length); let x = xs, y = sd[0] + Math.tan(opt.b * RAD) * (len * .45 - xs) * .85, z = sd[1] - Math.tan(opt.a * RAD) * (len * .45 - xs) * .85, t = 0; const L = [];
     for (let i = 0; i < 330 && x < xe; i++) { V(x, y, z, v1); const sp = Math.hypot(...v1); L.push(x, y, z, Math.min(2.5, sp), t); const near = x > -.06 * len && x < len * 1.05, h = step * (near ? .55 : 1.25) / Math.max(.35, sp); V(x + v1[0] * h / 2, y + v1[1] * h / 2, z + v1[2] * h / 2, v2); x += Math.max(.12 * step * .1, v2[0] * h); y += v2[1] * h; z += v2[2] * h; t += h;
       for (const b of ac.bodies) if (inBody(b, x, y, z, 1.03)) { const u = (x - b.x0) / b.L, Y = y - b.y0, Z = z - b.z0 - b.c(u), k = Math.pow(Math.abs(Y / b.a(u)) ** b.n + Math.abs(Z / b.b(u)) ** b.n, 1 / b.n) || .01, g = 1.02 / Math.max(.05, k); y = b.y0 + Y * g; z = b.z0 + b.c(u) + Z * g; }
       for (const S of ac.surfs) { let k = 0, sgn; while ((sgn = inSurf(S, x, y, z)) && k++ < 14) { const m = S.mac * .012 * sgn, sy = y >= 0 ? 1 : -1; y -= m * Math.sin(S.g) * (S.mirror ? sy : 1); z += m * Math.cos(S.g); } } }
     lines.push(new Float32Array(L)); }
-  return { lines, pos: new Float32Array(pos), val: new Float32Array(val), L: r.L, Y: r.Y, Di: r.Di, cl: Math.max(...r.cl.filter((c, i) => v.strips[i].main && v.strips[i].e < .96)), n };
+  tick(1); return { lines, field, pos: new Float32Array(pos), val: new Float32Array(val), L: r.L, Y: r.Y, Di: r.Di, cl: Math.max(...r.cl.filter((c, i) => v.strips[i].main && v.strips[i].e < .96)), n };
 };
 
 // aircraft curves over angle of attack at one speed; moment is taken about the balance point
 C.sweep = (r, V) => { const o = { a: [], cl: [], cd: [], ld: [], cm: [] }; for (let a = -6; a <= Math.min(22, r.aS + 4); a += 1) { const q = r.aero(V, a), f = r.v.at(Math.min(a, r.aS)); o.a.push(a); o.cl.push(q.CL); o.cd.push(q.CD); o.ld.push(q.CL / q.CD); o.cm.push((f.My + r.munk * a / 4 + r.xcg * f.F[2]) / r.ac.S / r.ac.mac); } return o; };
 // section lift along the right wing at angle a, with the section limit
-C.loading = (r, a, code, Re) => { const f = r.v.at(a), y = [], cl = []; r.v.strips.forEach((s, i) => { if (s.main && s.sd > 0 && (s.S === r.ac.wing)) { y.push(s.y); cl.push(f.cl[i]); } }); return { y, cl, max: C.polar(code, Re).clmax }; };
+C.loading = (r, a, code, Re) => { const f = r.v.at(a), y = [], cl = []; r.v.strips.forEach((s, i) => { if (s.main && s.sd > 0 && (s.S === r.ac.wing)) { y.push(s.y); cl.push(f.cl[i]); } }); return { y, cl, max: C.polar(code, Re, r.src).clmax }; };
 // grid for the flow simulation: which cells are solid, and how far each link runs before it meets the skin
 C.voxels = (s, cells, full) => {
   const ac = C.build(s), b = Math.max(ac.span, ac.main.L * .8), d = b / cells, thin = true, x1 = Math.max(ac.main.L, ...ac.surfs.map(t => t.le[0] + t.dx + t.ct)), x0 = -.35 * b, r = v => Math.ceil(v / 8) * 8;
@@ -324,10 +412,10 @@ C.voxels = (s, cells, full) => {
   return { nx, ny, nz, d, x0, y0, z0, full, flag, links: new Uint32Array(L.buffer), nb: q, S: ac.S, mac: ac.mac };
 };
 // wing slices for the flow simulation: each samples the moving air and pushes back with the section's own lift and drag
-C.polarTable = (code, Re) => { const p = C.polar(code, Re), sym = !+code[0], lo = -p.clmax * (sym ? 1 : .62), T = []; for (let i = 0; i < 64; i++) { const a = i - 24; let cl, cd; if (a < -5) { const u = p.slope * (a - p.a0); cl = Math.max(u, lo + Math.max(0, lo - u) * .25); cd = p.cd[0] + .0016 * (-5 - a) ** 1.5; } else if (a <= 20) { cl = p.cl[a + 5]; cd = p.cd[a + 5]; } else { const r = a * RAD, k = Math.min(1, (a - 20) / 10); cl = p.cl[25] * (1 - k) + 1.9 * Math.sin(r) * Math.cos(r) * k; cd = p.cd[25] * (1 - k) + 1.9 * Math.sin(r) ** 2 * k; } if (sym && a < 0) { const j = -a; cl = j <= 20 ? -p.cl[j + 5] : -1; cd = j <= 20 ? p.cd[j + 5] : .3; } T.push(cl, cd); } return T; };
+C.polarTable = (code, Re, src) => { const p = C.polar(code, Re, src), sym = !+code[0], lo = -p.clmax * (sym ? 1 : .62), T = []; for (let i = 0; i < 64; i++) { const a = i - 24; let cl, cd; if (a < -5) { const u = p.slope * (a - p.a0); cl = Math.max(u, lo + Math.max(0, lo - u) * .25); cd = p.cd[0] + .0016 * (-5 - a) ** 1.5; } else if (a <= 20) { cl = p.cl[a + 5]; cd = p.cd[a + 5]; } else { const r = a * RAD, k = Math.min(1, (a - 20) / 10); cl = p.cl[25] * (1 - k) + 1.9 * Math.sin(r) * Math.cos(r) * k; cd = p.cd[25] * (1 - k) + 1.9 * Math.sin(r) ** 2 * k; } if (sym && a < 0) { const j = -a; cl = j <= 20 ? -p.cl[j + 5] : -1; cd = j <= 20 ? p.cd[j + 5] : .3; } T.push(cl, cd); } return T; };
 C.actuators = (s, v, Re, wash) => {
   const ac = C.build(s), d = v.d, strips = [], codes = [], T = []; const { nx, ny, nz, x0, y0, z0 } = v;
-  for (const S of ac.surfs) { let t = codes.indexOf(S.code + '|' + (S.mac / ac.mac).toFixed(1)); if (t < 0) { t = codes.length; codes.push(S.code + '|' + (S.mac / ac.mac).toFixed(1)); T.push(...C.polarTable(S.code, Re * S.mac / ac.mac)); }
+  for (const S of ac.surfs) { let t = codes.indexOf(S.code + '|' + (S.mac / ac.mac).toFixed(1)); if (t < 0) { t = codes.length; codes.push(S.code + '|' + (S.mac / ac.mac).toFixed(1)); T.push(...C.polarTable(S.code, Re * S.mac / ac.mac, s.foilSrc)); }
     const n = Math.max(2, Math.round(S.s / d / 1.6)), centre = !S.mirror && Math.abs(S.le[1]) < d; for (const sd of S.mirror ? [1, -1] : [1]) { if (sd < 0 && !v.full) continue; const mine = [], base = strips.length; for (let i = 0; i < n; i++) { const e = (i + .5) / n, st = station(S, e), p = wingPoint(S, st, .25, 0, sd), a = wingPoint(S, st, 0, 0, sd), b = wingPoint(S, st, 1, 0, sd), xc = [0, 1, 2].map(k => (b[k] - a[k]) / st.c), up = [0, -Math.sin(S.g) * sd, Math.cos(S.g)], k = dot(up, xc), q = up.map((u, j) => u - k * xc[j]), l = Math.hypot(...q); const inside = ac.bodies.some(B => inBody(B, p[0], p[1], p[2], 1.35)); mine.push({ p, xc, n: q.map(u => u / l), c: st.c, ds: S.s / n, t, share: centre && !v.full ? .5 : 1, main: !!S.main, inside, from: -1, y: p[1], base, n1: n, eps: Math.max(1.6 * d, .2 * st.c) }); } mine.forEach((m, i) => { if (m.inside) { const o = mine.findIndex((q, j) => j > i && !q.inside); m.from = o < 0 ? -2 : strips.length + o; } }); strips.push(...mine); } }
   const cell = new Map(), put = (i, k, w) => { let l = cell.get(i); if (!l) cell.set(i, l = []); l.push(k, w); };
   strips.forEach((q, k) => { if (q.inside) return; const eps = Math.max(1.6 * d, .2 * q.c), R = Math.ceil(2.6 * eps / d), c = [(q.p[0] - x0) / d - .5, (q.p[1] - y0) / d - .5, (q.p[2] - z0) / d - .5].map(Math.round), L = []; let sum = 0; for (let z = -R; z <= R; z++) for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) { let I = c[0] + x, J = c[1] + y, K = c[2] + z; const X = x0 + (I + .5) * d - q.p[0], Y = y0 + (J + .5) * d - q.p[1], Z = z0 + (K + .5) * d - q.p[2], w = Math.exp(-(X * X + Y * Y + Z * Z) / eps / eps); if (w < .001) continue; if (J < 0 && !v.full) J = -1 - J; if (I < 1 || K < 1 || J < (v.full ? 1 : 0) || I >= nx - 1 || J >= ny - 1 || K >= nz - 1) continue; const i = I + nx * (J + ny * K); if (v.flag[i] === 1) continue; L.push(i, w); sum += w; } for (let j = 0; j < L.length; j += 2) put(L[j], k, L[j + 1] / sum); });
@@ -351,5 +439,5 @@ C.seeds = (ac, o) => { const half = ac.span / 2, zr = ac.wing.le[2], h = o.h / 1
 C.surfPoint = (S, e, X, top, sd) => { const st = station(S, e, true); return wingPoint(S, st, X, S.f.yc(X) + (top ? 1 : -1) * S.f.yt(X) * st.tk * 1.012, sd); };
 
 root.Core = C;
-if (typeof importScripts === 'function') onmessage = e => { if (e.data.vox) { try { const v = C.voxels(e.data.s, e.data.vox, e.data.full); postMessage({ vid: e.data.id, v }, [v.flag.buffer, v.links.buffer]); } catch (x) { postMessage({ vid: e.data.id, err: String(x) }); } return; } try { const t = Date.now(), r = C.flow3d(e.data.s, e.data.o); postMessage({ id: e.data.id, r, ms: Date.now() - t }, [r.pos.buffer, r.val.buffer, ...r.lines.map(l => l.buffer)]); } catch (x) { postMessage({ id: e.data.id, err: String(x) }); } };
+if (typeof importScripts === 'function') onmessage = e => { if (e.data.vox) { try { const v = C.voxels(e.data.s, e.data.vox, e.data.full); postMessage({ vid: e.data.id, v }, [v.flag.buffer, v.links.buffer]); } catch (x) { postMessage({ vid: e.data.id, err: String(x) }); } return; } try { const t = Date.now(); let at = 0; const r = C.flow3d(e.data.s, e.data.o, p => { const k = Math.max(1, Math.min(100, Math.round(p * 100))); if (k > at) postMessage({ id: e.data.id, p: at = k }); }); postMessage({ id: e.data.id, r, ms: Date.now() - t }, [r.pos.buffer, r.val.buffer, ...r.lines.map(l => l.buffer)]); } catch (x) { postMessage({ id: e.data.id, err: String(x) }); } };
 })(typeof self !== 'undefined' ? self : globalThis);

@@ -7,13 +7,19 @@ Static site in plain JavaScript. No bundler, no framework, no npm dependencies. 
 | File | Role |
 |---|---|
 | `index.html` | Layout and all CSS (tokens in `:root`, light and dark) |
+| `guide.html`, `guide.css`, `guide.js` | Workbench steps: Mission, Aerofoil, Geometry, Wind tunnel (`index.html?embed` in an iframe), Performance. Every slider, number box, 3D handle and chart drag goes through `edit()`. Shares the engine and the saved aircraft (`mfstudio1` in localStorage) with `index.html` |
 | `app.js` | State, panels, charts, camera, drag handles, files, simulation loop |
 | `core.js` | All maths, no DOM. Runs in the page, in a Web Worker and in Node |
 | `lbm.js` | WebGPU flow solver (`Sim.create`). WGSL is generated from strings |
 | `scene.js` | three.js r128 lighting, materials and meshes (`Stage`) |
 | `presets.js` | Nine starting aircraft and seven body styles |
 | `gp.json` | Gaussian-process polar model from MissionFoil |
-| `tunnel.html` | Third-party 2D tunnel in an iframe, driven by postMessage |
+| `library.json` | 73 XFOIL sections from MissionFoil, Reynolds 200k to 600k, already cleaned. `S.foilSrc` (`ml` or `lib`) picks the source; sections not in it use the predictor |
+| `tunnel.html` | MissionFoil's 2D tunnel (Ambystoma Technologies, MIT) in an iframe, driven by postMessage. Two later fixes from the upstream repo are ported: weaker forced wake shedding and a zero pressure gradient at the inlet |
+| `tunnel2d.js` | `Tunnel2D(host, title)`: the only code that talks to `tunnel.html`. Shows a section or the aircraft side view (`Core.sideView`) |
+| `report.js` | Design report (`Report.html`) and its formula list (`Report.steps`), used by both pages. A new calculation in `core.js` needs a row here |
+| `tip.js` | Chart readout for both pages: one tooltip with every series, touch, arrow keys |
+| `favicon.svg` | The mark: an M drawn as an aircraft seen from the front. Also inline in both headers |
 
 ## Conventions
 
@@ -21,11 +27,38 @@ Static site in plain JavaScript. No bundler, no framework, no npm dependencies. 
 - `S` is the aircraft (undo, save). `A` is wind tunnel settings. `V` is view settings.
 - Change flow: edit `S`, call `update()`, then `commit()` for undo and autosave, then `panel()`.
 - Saved projects are merged onto preset defaults in `load()`. New fields need a default in `presets.js`; do not rename existing ones.
-- Load order matters: three, core, presets, lbm, scene, app.
+- Load order matters: three, core, presets, lbm, tunnel2d, scene, tip, report, app.
+- Controls: sliders only for sizes and conditions worth sweeping. Limits, catalogue values and settings are typed or stepped; both pages list them in `TYPED`.
+- Slow solves report real progress from 1 to 100 (`tick` in `flow3d`, `simProg` for the simulation).
+
+## Charts
+
+- `chart()` in `guide.js` (SVG), `plot()` in `app.js` (canvas), `plot()` in `report.js` (static, for print).
+- Line colours are blue plus `--c2` to `--c4` (`--d1` to `--d3` in `index.html`, light and dark). They were checked as a set for colour blindness; check again before changing one. An aerofoil keeps its colour while it stays plotted (`tone`).
+- Limits are dashed neutral lines labelled with name and number. Text stays in ink colours. Two or more lines need names (`n`), which feed the legend, the tooltip and the table.
 
 ## core.js entry points
 
-`build` (state to geometry), `skin` (surface points), `analyse` (all performance numbers), `vlm` (vortex lattice), `flow3d` (panel airflow), `voxels` and `actuators` (simulation inputs), `polar` and `rank` (aerofoils), `seeds` (smoke positions).
+`build` (state to geometry), `skin` (surface points), `analyse` (all performance numbers), `vlm` (vortex lattice), `flow3d` (panel airflow), `voxels` and `actuators` (simulation inputs), `checks` (design checks, used by both pages), `polar` and `rank` (aerofoils), `seeds` (smoke positions).
+
+## Vortex lattice
+
+- Cosine-spaced strips, control points at the middle angle, vortices on the flat chord plane. Do not go back to even spacing or cambered vortex positions: induced drag then changes with strip count.
+- Wakes of another part are softened (`soft`), otherwise the neutral point spikes when a tail is level with the wing.
+- Cruise induced drag is trimmed: `vlm.at(a, b, d)` takes a control deflection (tail, front wing or elevons, see `ctl`), and `analyse().trim` gives the deflection for zero moment.
+
+## Aerofoil ranking
+
+- `C.rank(S)` flies every section on the current aircraft, so platform, size, speed and weight all matter. Do not go back to peak Cl/Cd: it is reached far from cruise and put NACA 5613 first with 17 min less endurance than 4412.
+- Score = `S.rankW` (endurance, stability, low stall speed). Stability = 40 % pitching moment, 35 % angle left before the stall, 25 % gentle stall (`C.stallDrop`, always from XFOIL). Static margin is left out because the battery position sets it.
+- Sections that miss `S.goal` limits or cannot be trimmed rank below those that meet them (`tier`, `why`).
+- `S.weights` is the old three-value score, kept only so saved files load.
+
+## Motors
+
+- `C.drive(S)` reads the setup (`n`, `push`, `lift`) and `C.setDrive(S, {...})` changes it. Do not write `S.motor.type` directly: it keeps the older single choice so saved files load, with `push` and `vt` added.
+- Pullers add slipstream friction (`cr.slip`, momentum theory). Pushers lose 3 % of drive efficiency (`WAKE`, an assumption). Drive efficiency itself is entered by the user, so propeller size and number do not change it.
+- `checks` reports propellers that hit the fuselage, a boom or each other.
 
 ## Flow simulation
 
@@ -56,5 +89,5 @@ The arguments are angle, Reynolds number, steps, turbulence constant, wall optio
 ## Not done yet
 
 1. Smooth the wing-to-body join, which looks lumpy from the side, then make a true joined solid.
-2. Test the simulation on real graphics hardware. So far it has only run in slow software emulation.
-3. Phones use the panel method only.
+2. Test the simulation on more graphics hardware. It runs at about 32 million cell updates a second on one laptop.
+3. Phones have the 2D tunnel and the panel method, not the 3D simulation.
