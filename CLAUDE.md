@@ -6,10 +6,9 @@ Static site in plain JavaScript. No bundler, no framework, no npm dependencies. 
 
 | File | Role |
 |---|---|
-| `index.html` | Sends the short address to the workbench, and old Studio links to `studio.html` |
-| `studio.html` | The Studio: layout and all CSS (tokens in `:root`, light and dark) |
-| `guide.html`, `guide.css`, `guide.js` | Workbench steps: Mission, Aerofoil, Geometry, Wind tunnel (`studio.html?embed` in an iframe), Performance. Every slider, number box, 3D handle and chart drag goes through `edit()`. Shares the engine and the saved aircraft (`mfstudio1` in localStorage) with `studio.html` |
-| `app.js` | State, panels, charts, camera, drag handles, files, simulation loop |
+| `airflow.html`, `app.js` | Wind tunnel step, shown in an iframe as `airflow.html?embed`. It was the separate Studio page, so `app.js` still holds its other panels, which are no longer reachable. The `.embed` rules match it to `guide.css` |
+| `guide.html`, `studio.html` | Redirects for old links |
+| `index.html`, `guide.css`, `guide.js` | The app: start page, then Mission, Aerofoil, Geometry, Wind tunnel, Performance. Every slider, number box, 3D handle and chart drag goes through `edit()`. Shares the engine and the saved aircraft (`mfstudio1` in localStorage) with `airflow.html` |
 | `core.js` | All maths, no DOM. Runs in the page, in a Web Worker and in Node |
 | `lbm.js` | WebGPU flow solver (`Sim.create`). WGSL is generated from strings |
 | `scene.js` | three.js r128 lighting, materials and meshes (`Stage`) |
@@ -18,9 +17,9 @@ Static site in plain JavaScript. No bundler, no framework, no npm dependencies. 
 | `library.json` | 73 XFOIL sections from MissionFoil, Reynolds 200k to 600k, already cleaned. `S.foilSrc` (`ml` or `lib`) picks the source; sections not in it use the predictor |
 | `tunnel.html` | MissionFoil's 2D tunnel (Ambystoma Technologies, MIT) in an iframe, driven by postMessage. Two later fixes from the upstream repo are ported: weaker forced wake shedding and a zero pressure gradient at the inlet |
 | `tunnel2d.js` | `Tunnel2D(host, title)`: the only code that talks to `tunnel.html`. Shows a section or the aircraft side view (`Core.sideView`) |
-| `report.js` | Design report (`Report.html`) and its formula list (`Report.steps`), used by both pages. A new calculation in `core.js` needs a row here |
+| `report.js` | Design report (`Report.html`) and its formula list (`Report.steps`), used by the Performance step. A new calculation in `core.js` needs a row here |
 | `tip.js` | Chart readout for both pages: one tooltip with every series, touch, arrow keys |
-| `favicon.svg` | The mark: an M drawn as an aircraft seen from the front. Also inline in both headers |
+| `favicon.svg` | The mark: an M drawn as an aircraft seen from the front. Also inline in the header |
 
 ## Conventions
 
@@ -28,14 +27,15 @@ Static site in plain JavaScript. No bundler, no framework, no npm dependencies. 
 - `S` is the aircraft (undo, save). `A` is wind tunnel settings. `V` is view settings.
 - Change flow: edit `S`, call `update()`, then `commit()` for undo and autosave, then `panel()`.
 - Saved projects are merged onto preset defaults in `load()`. New fields need a default in `presets.js`; do not rename existing ones.
-- Load order matters: three, core, presets, lbm, tunnel2d, scene, tip, report, app.
+- Load order in `airflow.html` matters: three, core, presets, lbm, tunnel2d, scene, tip, report, app.
+- No aircraft exists until the user picks a platform (`had` in `guide.js`). Until then the 3D view is empty, the other steps are closed and nothing is saved. Do not preselect a mission or platform.
 - Controls: sliders only for sizes and conditions worth sweeping. Limits, catalogue values and settings are typed or stepped; both pages list them in `TYPED`.
 - Slow solves report real progress from 1 to 100 (`tick` in `flow3d`, `simProg` for the simulation).
 
 ## Charts
 
 - `chart()` in `guide.js` (SVG), `plot()` in `app.js` (canvas), `plot()` in `report.js` (static, for print).
-- Line colours are blue plus `--c2` to `--c4` (`--d1` to `--d3` in `studio.html`, light and dark). They were checked as a set for colour blindness; check again before changing one. An aerofoil keeps its colour while it stays plotted (`tone`).
+- Line colours are blue plus `--c2` to `--c4` (`--d1` to `--d3` in `airflow.html`, light and dark). They were checked as a set for colour blindness; check again before changing one. An aerofoil keeps its colour while it stays plotted (`tone`).
 - Limits are dashed neutral lines labelled with name and number. Text stays in ink colours. Two or more lines need names (`n`), which feed the legend, the tooltip and the table.
 
 ## core.js entry points

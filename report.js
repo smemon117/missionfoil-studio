@@ -1,4 +1,4 @@
-/* Design report: every calculation with its formula, shared by guide.html and index.html. No DOM */
+/* Design report: every calculation with its formula, used by guide.js. No DOM */
 (function (root) {
 'use strict';
 const C = root.Core, PI = Math.PI, RAD = PI / 180, G = 9.80665;
