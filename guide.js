@@ -1,5 +1,5 @@
 // Workbench: mission, aerofoil, geometry and performance on one live model.
-// Uses the same engine and the same saved aircraft as index.html.
+// Uses the same engine and the same saved aircraft as studio.html.
 // Every edit (slider, number box, 3D handle, chart) goes through edit(), so all controls stay in step.
 (() => {
 'use strict';
@@ -350,7 +350,7 @@ function slide() { const a = items(), i = STEPS.findIndex(s => s[0] === step); a
 function panel() { const y = $('left').scrollTop; const n = STEPS[STEPS.findIndex(s => s[0] === step) + 1]; $('left').innerHTML = PANEL[step]() + (n ? `<a class="next" href="#${n[0]}">Next: ${n[1].toLowerCase()}</a>` : ''); $('left').scrollTop = y; derived(); }
 function refresh(live) { if (!live && isAuto()) apply(S, topFoil); an = C.analyse(S); sync(); results(); if (!$('stage').hidden) model(); charts(live); }
 // the wind tunnel is Studio's own, shown without its bars; it reads the saved aircraft when it opens
-function tunnel(on) { const t = $('tunnel'); t.hidden = !on; $('work').hidden = on; if (on) { t.innerHTML = '<iframe title="Wind tunnel" src="index.html?embed#airflow"></iframe>'; return; } if (t.firstChild) { t.innerHTML = ''; try { saved = JSON.parse(localStorage.getItem(KEY)) || saved; } catch (e) {} } }
+function tunnel(on) { const t = $('tunnel'); t.hidden = !on; $('work').hidden = on; if (on) { t.innerHTML = '<iframe title="Wind tunnel" src="studio.html?embed#airflow"></iframe>'; return; } if (t.firstChild) { t.innerHTML = ''; try { saved = JSON.parse(localStorage.getItem(KEY)) || saved; } catch (e) {} } }
 // MissionFoil's 2D tunnel above the aerofoil sheet: it follows the chosen section and the angle, and rests when another module is open
 let airA = 4, airRun = true, T2 = null; const airSet = () => ({ view2: 'smoke', speed2: 5, con2: 0, ...saved.A });
 function airBar() { const s = airSet(), rng = (id, n, lo, hi, st, v, u) => `<div class="tune"><label for="${id}">${n}</label><input type="range" id="${id}" min="${lo}" max="${hi}" step="${st}" value="${v}" style="--p:${(v - lo) / (hi - lo) * 100}%"><output for="${id}">${v}${u}</output></div>`; $('airbar').innerHTML = `<div class="tune"><label for="air-view">View</label><select id="air-view">${Tunnel2D.VIEWS.map(v => `<option value="${v[0]}" ${v[0] === s.view2 ? 'selected' : ''}>${v[1]}</option>`).join('')}</select></div>${rng('air-a', 'Angle', -8, 20, 1, airA, '°')}${rng('air-v', 'Speed', .5, 12, .5, s.speed2, ' m/s')}${Tunnel2D.isLBM(s.view2) ? rng('air-c', 'Contrast', -8, 8, 1, s.con2, '') : ''}<span class="airbtn"><button class="btn" id="air-play">${airRun ? 'Pause' : 'Play'}</button><button class="btn" id="air-new">Restart</button></span>`; }

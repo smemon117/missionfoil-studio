@@ -15,7 +15,7 @@ Browsers block the data file when the page is opened directly from disk, so use 
 python3 -m http.server 8000
 ```
 
-Then open http://localhost:8000. For the step-by-step version, open http://localhost:8000/guide.html.
+Then open http://localhost:8000 for the step-by-step workbench (`guide.html`). The full Studio is at http://localhost:8000/studio.html.
 
 **GitHub Pages:** push these files to the repository root, then Settings > Pages > Deploy from a branch > `main` and `/ (root)`.
 

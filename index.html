@@ -1,109 +1,12 @@
-<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>MissionFoil Studio</title>
-<meta name="claude:search" content="A browser engineering tool for small fixed-wing and VTOL drones, laid out like XFLR5 or a CAD program with menus, a model tree and a property inspector. Choose a NACA aerofoil, model the airframe in 3D from nine starting layouts, run a virtual wind tunnel with smoke, skin pressure and aircraft polars, then size the battery and read flight time, range and design checks.">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
-<style>
-:root{color-scheme:light dark;--bg:light-dark(#e9ecee,#17191b);--pan:light-dark(#fbfcfc,#212427);--hd:light-dark(#f0f2f4,#292d31);--fld:light-dark(#fff,#181a1c);--line:light-dark(#cdd3d8,#373d42);--ink:light-dark(#1a1f23,#e6e9eb);--dim:light-dark(#57616a,#a0a9b1);--acc:light-dark(#0a62c4,#62adff);--sel:light-dark(#dce9f9,#23394f);--ok:light-dark(#1b7f4d,#55c78c);--wn:light-dark(#9a6200,#f0b64a);--bad:light-dark(#b9281d,#ff8176);--v1:light-dark(#fafbfc,#454c53);--v2:light-dark(#b4bec7,#1a1d20);--grid:light-dark(#c3cbd2,#3b4248);--c2:light-dark(#7d8a95,#7f8c97);--c3:light-dark(#b07514,#d9a441);--d1:light-dark(#0a62c4,#3987e5);--d2:light-dark(#954d04,#b25334);--d3:light-dark(#17a05b,#73b234)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}html,body{height:100%}[hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.4 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow:hidden;-webkit-text-size-adjust:100%}
-button,input,select{font:inherit;color:inherit;letter-spacing:inherit}button{cursor:pointer;background:none;border:0;padding:0}h1,h2,h3,p{margin:0;font-size:inherit}
-:focus-visible{outline:2px solid var(--acc);outline-offset:-1px}
-svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-</style><script>if (new URLSearchParams(location.search).has("embed")) { document.documentElement.classList.add("embed"); document.documentElement.dataset.theme = "light"; }</script></head><body>
-<style>
-#app{height:100dvh;display:grid;gap:1px;background:var(--line);grid-template:"bar bar bar" 38px "modes modes modes" 40px "tree view panel" minmax(0,1fr) "tree dock panel" auto "stat stat stat" 25px/232px minmax(0,1fr) 316px}
-#app>*{background:var(--pan)}
-#bar{grid-area:bar;display:flex;align-items:center;gap:2px;padding:0 8px;background:var(--hd)!important}
-#bar h1{font-weight:600;padding:0 12px 0 4px;display:flex;align-items:center;gap:8px;white-space:nowrap}#bar h1 svg{width:26px;fill:var(--acc)}
-#guided{display:flex;align-items:center;color:inherit;text-decoration:none}.mn{height:28px;padding:0 10px;border-radius:4px}.mn:hover,.mn[aria-expanded=true]{background:var(--sel)}
-#file{margin:0 auto;max-width:260px;text-align:center;border:1px solid transparent;background:none;height:28px;border-radius:4px}#file:hover,#file:focus{border-color:var(--line);background:var(--fld)}
-.ib{width:32px;height:30px;display:inline-grid;place-items:center;border-radius:4px;color:var(--ink)}.ib:hover{background:var(--sel)}.ib:disabled{opacity:.35;pointer-events:none}.ib[aria-pressed=true]{background:var(--sel);color:var(--acc)}
-#menu{position:fixed;z-index:20;background:var(--pan);border:1px solid var(--line);border-radius:6px;box-shadow:0 8px 28px #0005;padding:5px;min-width:228px;max-height:80dvh;overflow:auto}
-#menu button{display:flex;width:100%;gap:20px;justify-content:space-between;text-align:left;padding:7px 10px;border-radius:4px}#menu button:hover{background:var(--sel)}#menu button:disabled{opacity:.4;pointer-events:none}#menu span{color:var(--dim)}#menu hr{border:0;border-top:1px solid var(--line);margin:5px 0}#menu h3{padding:9px 10px 3px;font-weight:600;color:var(--dim)}
-#modes{grid-area:modes;display:flex;padding:0 8px}
-#modes button{display:flex;align-items:center;gap:8px;padding:0 16px;color:var(--dim);font-weight:500;box-shadow:inset 0 -2px transparent}#modes button:hover{color:var(--ink)}#modes button[aria-current]{color:var(--ink);box-shadow:inset 0 -2px var(--acc)}#modes button[aria-current] svg{color:var(--acc)}
-#only{display:none}
-@media(max-width:900px){#app{grid-template:"bar" 46px "view" 45dvh "strip" auto "tree" auto "panel" minmax(0,1fr) "modes" 56px/minmax(0,1fr)}#app.doc{grid-template:"bar" 46px "view" minmax(0,1.5fr) "panel" minmax(0,1fr) "modes" 56px/minmax(0,1fr)}
-#bar .mn:not(#only),#bar #guided,#bar h1 span{display:none}#only{display:block}#bar h1{padding-right:2px}.mn{height:40px;font-weight:500}.ib{width:42px;height:40px}#file{height:40px;font-size:16px;font-weight:500}
-#modes{padding:0}#modes button{flex:1;flex-direction:column;justify-content:center;gap:2px;padding:0;box-shadow:inset 0 2px transparent}#modes button[aria-current]{box-shadow:inset 0 2px var(--acc)}#menu button{padding:11px 12px;font-size:15px}#stat,#dock{display:none!important}}
-/* inside guide.html the module bar replaces these two bars */
-.embed #bar,.embed #modes{display:none}.embed #app{grid-template:"tree view panel" minmax(0,1fr) "tree dock panel" auto "stat stat stat" 25px/232px minmax(0,1fr) 316px}
-@media(max-width:900px){.embed #app{grid-template:"view" 45dvh "strip" auto "tree" auto "panel" minmax(0,1fr)/minmax(0,1fr)}}
-</style>
-<div id="app">
-<header id="bar"><h1><svg class="logo" viewBox="0 4 32 24" aria-hidden="true"><path d="M14.200 15.800 9.300 7.600a1.500 1.500 0 0 0-2.700.200L1 24.500l1.300.500 6.500-11.300 4 6.300zM17.800 15.800l4.900-8.200a1.500 1.500 0 0 1 2.700.200L31 24.500l-1.300.500-6.500-11.300-4 6.300z"/><circle cx="16" cy="19" r="4.200"/></svg><span>MissionFoil Studio</span></h1>
-<button class="mn" id="only" data-m="all">Menu</button><button class="mn" data-m="File">File</button><button class="mn" data-m="Edit">Edit</button><button class="mn" data-m="View">View</button><a class="mn" id="guided" href="guide.html">Workbench</a>
-<input id="file" aria-label="Project name" maxlength="40" spellcheck="false">
-<button class="ib" id="undo" aria-label="Undo" title="Undo"><svg class="i" viewBox="0 0 24 24"><path d="M4 9h11a5.500 5.500 0 0 1 0 11h-4M4 9l4-4M4 9l4 4"/></svg></button><button class="ib" id="redo" aria-label="Redo" title="Redo"><svg class="i" viewBox="0 0 24 24"><path d="M20 9H9a5.500 5.500 0 0 0 0 11h4M20 9l-4-4M20 9l-4 4"/></svg></button></header>
-<nav id="modes" aria-label="Workspace"></nav>
-<style>
-#tree{grid-area:tree;overflow:auto;display:flex;flex-direction:column}
-.cap{display:flex;align-items:center;height:30px;padding:0 10px;font-weight:600;background:var(--hd);border-bottom:1px solid var(--line);flex:none}
-.nd{display:flex;align-items:center;height:29px;padding-right:4px}.nd:hover{background:var(--sel)}.nd.on{background:var(--sel);box-shadow:inset 2px 0 var(--acc)}.nd>button:first-child{flex:1;display:flex;align-items:center;gap:8px;height:100%;padding-left:12px;text-align:left}.nd small{margin-left:auto;font-size:13px;color:var(--dim);padding-right:4px}.nd.off{color:var(--dim)}.nd .ib{width:28px;height:26px;color:var(--dim)}.nd .ib svg{width:16px;height:16px}
-#res{width:100%;border-collapse:collapse}#res td{padding:4px 10px;border-bottom:1px solid var(--line)}#res td:last-child{text-align:right}#res td:first-child{color:var(--dim)}.g{color:var(--ok)}.w{color:var(--wn)}.x{color:var(--bad)}
-#strip{display:none}#app.nt{grid-template-columns:0 minmax(0,1fr) 316px}
-@media(max-width:900px){#app.nt{grid-template-columns:minmax(0,1fr)}#app.nt #tree,#app.doc #strip,#res,#tree .cap,.nd .ib,.nd small{display:none}#tree{flex-direction:row;scrollbar-width:none;background:var(--hd)}.nd{height:40px;padding:0;flex:none}.nd>button:first-child{padding:0 13px}.nd svg{display:none}.nd.on{box-shadow:inset 0 -2px var(--acc);color:var(--ink)}
-#strip{grid-area:strip;display:grid;grid-template-columns:repeat(4,1fr)}#strip div{padding:5px 0 5px 12px;color:var(--dim);white-space:nowrap}#strip b{display:block;font-weight:600;font-size:14px;color:var(--ink)}#strip b.g{color:var(--ok)}#strip b.x{color:var(--bad)}#strip b.w{color:var(--wn)}}
-</style>
-<aside id="tree" aria-label="Model tree"></aside><div id="strip" aria-label="Key results"></div>
-<style>
-#view{grid-area:view;display:flex;flex-direction:column;overflow:hidden}
-#tools{display:flex;align-items:center;gap:2px;height:36px;padding:0 6px;background:var(--hd);border-bottom:1px solid var(--line);flex:none;overflow-x:auto;scrollbar-width:none}#tools>*{flex:none}#tools i{width:1px;height:20px;background:var(--line);margin:0 5px}#tools .tx{padding:0 10px;width:auto;font-weight:500}
-#stage{position:relative;flex:1;overflow:hidden;background:linear-gradient(var(--v1),var(--v2))}#stage.tun{color-scheme:dark;background:linear-gradient(#2a3036,#0d0f11);color:#e6e9eb}
-#gl{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}#ov{position:absolute;inset:0;pointer-events:none;overflow:hidden}#dim{position:absolute;inset:0;width:100%;height:100%}#dim text{font:500 13px Inter,sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--v1);stroke-width:4px;stroke-linejoin:round}#dim .d{stroke:var(--dim);fill:none}
-.h{position:absolute;width:40px;height:40px;margin:-20px;touch-action:none;pointer-events:auto;cursor:grab;display:grid;place-items:center}.h::after{content:"";width:9px;height:9px;background:var(--pan);border:2px solid var(--acc)}.h.b::after{border-radius:50%;border-color:var(--c3)}.h:hover::after,.h.on::after{background:var(--acc);transform:scale(1.3)}.h.b:hover::after,.h.b.on::after{background:var(--c3)}
-.tag{position:absolute;transform:translate(-50%,-170%);background:var(--ink);color:var(--pan);padding:3px 8px;border-radius:3px;font-weight:500;white-space:nowrap}.f{transform:translate(9px,-50%);background:#0d0f11d9;color:#fff;border-left:3px solid}
-#busy{position:absolute;left:50%;top:12px;transform:translateX(-50%);display:grid;grid-template-columns:1fr auto;gap:6px 16px;background:#0d0f11e6;color:#fff;border-radius:6px;padding:9px 12px}#busy:has(progress){width:min(272px,calc(100% - 24px))}#busy b{font-weight:600}#busy progress{grid-column:1/-1;appearance:none;width:100%;height:5px;border:0;border-radius:3px;overflow:hidden;background:#ffffff2e}#busy progress::-webkit-progress-bar{background:#ffffff2e}#busy progress::-webkit-progress-value{background:#62adff;transition:width 160ms linear}#busy progress::-moz-progress-bar{background:#62adff}
-#flat{position:absolute;inset:0;background:#eef4fb}#flat iframe,#tun2 iframe{display:block;width:100%;height:100%;border:0;color-scheme:light;pointer-events:none;opacity:0}.ready>iframe{opacity:1!important}#flat:not(.ready)::before,#tun2:not(.ready)::before{content:"Loading the 2D tunnel";position:absolute;left:16px;top:12px;color:#57616a}
-#legend{position:absolute;right:12px;bottom:12px;width:184px}#legend i{display:block;height:8px;margin:3px 0}#legend span{display:flex;justify-content:space-between}
-@media(max-width:900px){#tools{height:44px}#tools i{margin:0 2px}#tools .tx{padding:0 9px}#legend{width:132px;bottom:8px;right:10px}}
-.pages{flex:1;overflow:auto;background:var(--pan)}.sheet{padding:14px 18px 26px;max-width:1240px;margin:0 auto}.sheet h2{font-size:18px;font-weight:600;line-height:1.25}.sheet p{color:var(--dim);margin:2px 0 10px}
-.pages canvas{display:block;width:100%;touch-action:pan-y}.charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 22px}.charts h3{font-weight:600;padding-bottom:4px;margin-bottom:6px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:8px}.charts h3 span{font-weight:400;color:var(--dim)}
-#tun2{border:1px solid var(--line);border-radius:4px;overflow:hidden;margin-bottom:14px;height:clamp(200px,42vh,400px);background:#fff}#tun2{position:relative}.lg{display:flex;gap:2px 16px;flex-wrap:wrap;font-size:13px;color:var(--dim)}.lg[hidden]{display:none}#key{display:flex;gap:16px;flex-wrap:wrap;margin:0 0 12px}.lg span::before,#key span::before{content:"";display:inline-block;width:16px;height:3px;margin-right:6px;vertical-align:middle;background:var(--k)}
-#dock{grid-area:dock;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 6px;padding:6px 10px 8px}#dock h3,.gr h3{font-weight:600}#dock canvas,.gr canvas{width:100%;height:158px;display:block}
-@media(max-width:1200px){#dock{grid-template-columns:repeat(2,minmax(0,1fr))}#dock div:nth-child(n+3){display:none}}
-@media(max-width:620px){.charts{grid-template-columns:minmax(0,1fr)}.sheet{padding:12px 14px 24px}}
-</style>
-<main id="view"><div id="tools" role="toolbar" aria-label="View tools"></div>
-<div id="stage"><canvas id="gl" aria-label="3D model of the aircraft"></canvas><div id="ov"><svg id="dim" aria-hidden="true"></svg></div><div id="flat" hidden></div><div id="legend" hidden></div><div id="busy" hidden></div></div>
-<section class="pages" id="pgFoil" hidden><div class="sheet"><h2 id="foilT"></h2><p id="foilS"></p><div id="tun2"></div><p id="tn">Live flow at low speed, for seeing the pattern. The numbers and curves come from the polars. Tunnel engine: Ambystoma Technologies, MIT licence.</p><div id="key"></div><div class="charts"><div><h3>Lift curve <span>Cl, α</span></h3><canvas id="c1" style="height:215px"></canvas></div><div><h3>Drag polar <span>Cl, Cd</span></h3><canvas id="c3" style="height:215px"></canvas></div><div><h3>Efficiency <span>Cl/Cd, α</span></h3><canvas id="c2" style="height:215px"></canvas></div><div><h3>Surface pressure <span>Cp, x/c</span></h3><canvas id="c5" style="height:215px"></canvas></div></div></div></section>
-<style>
-#big{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--line);border-radius:4px;margin:12px 0 18px}#big div{padding:9px 14px;color:var(--dim);border-left:1px solid var(--line)}#big div:first-child{border:0}#big b{display:block;font-size:23px;line-height:1.2;font-weight:600;color:var(--ink)}#big small{font-size:14px;font-weight:500}
-.tb{width:100%;border-collapse:collapse;margin-bottom:6px}.tb td,.tb th{padding:5px 8px 5px 0;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-weight:400}.tb th{color:var(--dim)}.tb td.n{text-align:right;white-space:nowrap}.tb .st{font-weight:600;white-space:nowrap;width:74px}
-#mass{display:flex;flex-wrap:wrap;gap:4px 16px;color:var(--dim);margin-bottom:10px}#mass div{display:flex;gap:2px;width:100%;height:18px;border-radius:3px;overflow:hidden;margin-bottom:4px}#mass span i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px}#mass b{font-weight:500;color:var(--ink)}
-@media(max-width:620px){#big{grid-template-columns:repeat(2,minmax(0,1fr))}#big div:nth-child(3){border-left:0}#big div:nth-child(n+3){border-top:1px solid var(--line)}}
-</style>
-<section class="pages" id="pgFly" hidden><div class="sheet"><h2 id="flyT"></h2><p id="flyS"></p><div id="big"></div><div class="charts"><div><h3>Design checks</h3><table class="tb" id="checks"></table></div><div><h3 id="massT"></h3><div id="mass"></div><svg id="cgmap" style="width:100%;height:178px" role="img" aria-label="Balance point, neutral point, battery and payload along the body"></svg></div><div><h3>Power required <span>W, m/s</span></h3><canvas id="c4" style="height:225px"></canvas></div><div><h3>Flight time <span>min, m/s</span></h3><canvas id="c6" style="height:225px"></canvas></div><div><h3>Aerodynamics at cruise</h3><table class="tb" id="t1"></table></div><div><h3>Power system</h3><table class="tb" id="t2"></table></div></div></div></section>
-</main>
-<div id="dock" hidden></div>
-<style>
-#panel{grid-area:panel;overflow-y:auto;scrollbar-gutter:stable}#panel p{color:var(--dim);margin:4px 0 8px}
-.gr{border-bottom:1px solid var(--line)}.gr>summary{height:30px;display:flex;align-items:center;padding:0 10px;font-weight:600;cursor:pointer;background:var(--hd);list-style:none}.gr>summary::-webkit-details-marker{display:none}.gr>summary::before{content:"";width:6px;height:6px;border:solid var(--dim);border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);margin-right:9px}.gr[open]>summary::before{transform:rotate(45deg)}.gr>div{padding:7px 10px 9px}
-.row{display:grid;grid-template-columns:104px minmax(0,1fr) 88px;gap:9px;align-items:center;height:30px}.row label{line-height:1.2}
-.row.typed{grid-template-columns:minmax(0,1fr) auto 132px}.row.typed small{color:var(--dim)}.typed .box{padding:0}.box button{width:24px;height:100%;flex:none;color:var(--dim)}.box button:hover{background:var(--sel);color:var(--ink)}.stn{width:100%;border-collapse:collapse}.stn th{font-weight:400;color:var(--dim);text-align:right;padding:2px 4px}.stn td{padding:2px 0 2px 5px}.stn td:first-child{padding:0;white-space:nowrap}.stn .box{padding-right:3px}
-.box{display:flex;align-items:center;height:24px;border:1px solid var(--line);border-radius:3px;background:var(--fld);padding-right:5px}.box:focus-within{border-color:var(--acc)}.box input{width:100%;height:100%;border:0;background:none;padding:0 3px 0 5px;text-align:right;outline:0;-moz-appearance:textfield}.box input::-webkit-inner-spin-button{display:none}.u{color:var(--dim);flex:none}
-input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:24px;margin:0;background:none;touch-action:pan-y;cursor:pointer}input[type=range]::-webkit-slider-runnable-track{height:3px;background:linear-gradient(var(--acc),var(--acc)) 0/var(--p,50%) 100% no-repeat var(--line)}input[type=range]::-moz-range-track{height:3px;background:var(--line)}input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:9px;height:17px;margin-top:-7px;border-radius:2px;background:var(--pan);border:1.5px solid var(--acc)}input[type=range]::-moz-range-thumb{width:7px;height:14px;border-radius:2px;background:var(--pan);border:1.5px solid var(--acc)}
-.sel{display:grid;grid-template-columns:104px minmax(0,1fr);gap:9px;align-items:center;height:32px}select{width:100%;height:26px;border:1px solid var(--line);border-radius:3px;background:var(--fld);padding:0 5px}
-.seg{display:flex;border:1px solid var(--line);border-radius:3px;overflow:hidden;margin:3px 0 7px}.seg button{flex:1;height:26px;padding:0 5px;background:var(--fld);border-left:1px solid var(--line);white-space:nowrap}.seg button:first-child{border:0}.seg button[aria-pressed=true]{background:var(--sel);color:var(--acc);font-weight:600}
-.bt{height:28px;padding:0 13px;border:1px solid var(--line);border-radius:3px;background:var(--hd);font-weight:500;margin:4px 6px 4px 0}.bt:hover{border-color:var(--acc)}.pri{background:var(--acc);border-color:var(--acc);color:light-dark(#fff,#0b1a2a)}
-.rk{width:100%;border-collapse:collapse}.rk th{font-weight:400;color:var(--dim);text-align:right;padding:3px 5px}.rk th:first-child{text-align:left}.rk td{padding:0;border-top:1px solid var(--line)}.rk td:nth-child(n+2){text-align:right;padding:5px}.rk button{width:100%;text-align:left;padding:6px 5px;font-weight:500}.rk tr.on{background:var(--sel)}.rk tr.on button{color:var(--acc)}
-.styles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}.styles button{border:1px solid var(--line);border-radius:3px;background:var(--fld);padding:4px 2px 5px;line-height:1.2}.styles svg{display:block;width:100%;height:26px;fill:var(--c2)}.styles button[aria-pressed=true]{border-color:var(--acc);background:var(--sel)}.styles button[aria-pressed=true] svg{fill:var(--acc)}
-@media(max-width:900px){.row{height:46px;grid-template-columns:112px minmax(0,1fr) 98px;font-size:14px}.box{height:36px}.box input,select{font-size:16px!important}input[type=range]{height:44px}input[type=range]::-webkit-slider-thumb{width:15px;height:26px;margin-top:-12px;border-radius:3px}.sel{height:48px;font-size:14px}select{height:38px}.seg button{height:40px;font-size:14px}.bt{height:42px;font-size:14px}.gr>summary{height:40px;font-size:14px}.rk button{padding:12px 5px}.rk{font-size:14px}.gr>div{padding:8px 14px 10px}}
-#stat{grid-area:stat;display:flex;align-items:center;gap:18px;padding:0 10px;color:var(--dim);background:var(--hd)!important;white-space:nowrap;overflow:hidden}#stat b{font-weight:500;color:var(--ink);margin-right:auto}
-dialog{border:1px solid var(--line);border-radius:6px;background:var(--pan);color:var(--ink);padding:0;width:min(860px,calc(100vw - 18px));max-height:88dvh}dialog::backdrop{background:#000a}dialog .cap{height:42px;padding:0 6px 0 16px;font-size:15px;position:sticky;top:0;z-index:1}dialog .cap button{margin-left:auto}
-#cfg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line)}#cfg button{text-align:left;background:var(--pan);display:flex;flex-direction:column}#cfg button:hover{background:var(--sel)}#cfg svg{width:100%;height:112px;fill:var(--c2)}#cfg div{padding:0 14px 13px}#cfg b{font-weight:600;font-size:14px}#cfg small{display:block;color:var(--dim);font-size:13px}
-@media(max-width:640px){#cfg{grid-template-columns:repeat(2,minmax(0,1fr))}#cfg svg{height:88px}#cfg button:last-child{grid-column:1/-1}}
-</style>
-<aside id="panel" aria-label="Properties"></aside>
-<footer id="stat"></footer>
-</div>
-<div id="menu" hidden></div><input type="file" id="open" accept=".json,application/json" hidden>
-<dialog id="dlg" aria-labelledby="dlgT"><div class="cap"><span id="dlgT">New aircraft: choose a layout</span><button class="ib" id="dlgX" aria-label="Close"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div id="cfg"></div></dialog>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="core.js"></script><script src="presets.js"></script><script src="lbm.js"></script><script src="tunnel2d.js"></script><script src="scene.js"></script><script src="tip.js"></script>
-<script src="report.js"></script><script src="app.js"></script>
-</body></html>
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MissionFoil Studio</title>
+<meta name="description" content="Early design of small drones and UAVs: mission, aerofoil, geometry, wind tunnel and performance.">
+<link rel="icon" href="favicon.svg"><link rel="canonical" href="guide.html">
+<script>
+// the short address opens the workbench; old links into the Studio still reach it
+const studio = new URLSearchParams(location.search).has('embed') || ['#design', '#airfoil', '#flight'].includes(location.hash);
+location.replace((studio ? 'studio.html' + location.search : 'guide.html') + location.hash);
+</script>
+<noscript><meta http-equiv="refresh" content="0;url=guide.html"></noscript>
+</head><body><p><a href="guide.html">Open the workbench</a> or <a href="studio.html">the Studio</a></p></body></html>

@@ -6,8 +6,9 @@ Static site in plain JavaScript. No bundler, no framework, no npm dependencies. 
 
 | File | Role |
 |---|---|
-| `index.html` | Layout and all CSS (tokens in `:root`, light and dark) |
-| `guide.html`, `guide.css`, `guide.js` | Workbench steps: Mission, Aerofoil, Geometry, Wind tunnel (`index.html?embed` in an iframe), Performance. Every slider, number box, 3D handle and chart drag goes through `edit()`. Shares the engine and the saved aircraft (`mfstudio1` in localStorage) with `index.html` |
+| `index.html` | Sends the short address to the workbench, and old Studio links to `studio.html` |
+| `studio.html` | The Studio: layout and all CSS (tokens in `:root`, light and dark) |
+| `guide.html`, `guide.css`, `guide.js` | Workbench steps: Mission, Aerofoil, Geometry, Wind tunnel (`studio.html?embed` in an iframe), Performance. Every slider, number box, 3D handle and chart drag goes through `edit()`. Shares the engine and the saved aircraft (`mfstudio1` in localStorage) with `studio.html` |
 | `app.js` | State, panels, charts, camera, drag handles, files, simulation loop |
 | `core.js` | All maths, no DOM. Runs in the page, in a Web Worker and in Node |
 | `lbm.js` | WebGPU flow solver (`Sim.create`). WGSL is generated from strings |
@@ -34,7 +35,7 @@ Static site in plain JavaScript. No bundler, no framework, no npm dependencies. 
 ## Charts
 
 - `chart()` in `guide.js` (SVG), `plot()` in `app.js` (canvas), `plot()` in `report.js` (static, for print).
-- Line colours are blue plus `--c2` to `--c4` (`--d1` to `--d3` in `index.html`, light and dark). They were checked as a set for colour blindness; check again before changing one. An aerofoil keeps its colour while it stays plotted (`tone`).
+- Line colours are blue plus `--c2` to `--c4` (`--d1` to `--d3` in `studio.html`, light and dark). They were checked as a set for colour blindness; check again before changing one. An aerofoil keeps its colour while it stays plotted (`tone`).
 - Limits are dashed neutral lines labelled with name and number. Text stays in ink colours. Two or more lines need names (`n`), which feed the legend, the tooltip and the table.
 
 ## core.js entry points
