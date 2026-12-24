@@ -1,57 +1,137 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>MissionFoil Studio</title>
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Design a small drone or UAV: mission, aerofoil, geometry, wind tunnel and performance on one live model.">
+<script>if (/^#(mission|aerofoil|geometry|airflow|performance|design|airfoil|flight)$/.test(location.hash)) location.replace('app.html' + location.hash); // links from before the landing page
+document.documentElement.className = 'js';</script>
+<title>MissionFoil Studio: design a small UAV in your browser</title>
+<meta name="description" content="Take a small UAV from its mission to its flight time in one browser tab: rank aerofoils on your own aircraft, shape it in 3D, test it in a wind tunnel and see every formula.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0b1a36">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&display=swap">
-<link rel="stylesheet" href="guide.css">
+<meta property="og:title" content="MissionFoil Studio"><meta property="og:description" content="Design a small UAV, from its mission to its flight time, in one browser tab."><meta property="og:type" content="website">
+<meta property="og:url" content="https://smemon117.github.io/missionfoil-studio/"><meta property="og:image" content="https://smemon117.github.io/missionfoil-studio/img/cover.jpg"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&display=swap">
+<link rel="stylesheet" href="landing.css">
 </head>
 <body>
-<header id="top">
-  <button class="brand" id="home" aria-label="MissionFoil Studio start page" title="Start page"><svg viewBox="0 4 32 24" aria-hidden="true"><path d="M14.200 15.800 9.300 7.600a1.500 1.500 0 0 0-2.700.200L1 24.500l1.300.500 6.500-11.300 4 6.300zM17.800 15.800l4.900-8.200a1.500 1.500 0 0 1 2.700.200L31 24.500l-1.300.500-6.500-11.300-4 6.300z"/><circle cx="16" cy="19" r="4.200"/></svg></button>
-  <input id="name" aria-label="Project name" maxlength="40" spellcheck="false">
-  <nav id="mods" aria-label="Modules"></nav>
-  <div id="file">
-    <button class="ib" id="undo" aria-label="Undo" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M4 9h11a5.500 5.500 0 0 1 0 11h-4M4 9l4-4M4 9l4 4"/></svg></button>
-    <button class="ib" id="redo" aria-label="Redo" title="Redo (Ctrl+Y)"><svg viewBox="0 0 24 24"><path d="M20 9H9a5.500 5.500 0 0 0 0 11h4M20 9l-4-4M20 9l-4 4"/></svg></button>
-    <button class="tb" id="new">New</button><button class="tb" id="open">Open</button><button class="tb" id="save">Save</button>
-    <input type="file" id="pick" accept=".json,application/json" hidden>
-  </div>
+<a class="skip" href="#main">Skip to content</a>
+<header id="bar">
+  <a class="logo" href="#top"><svg viewBox="0 4 32 24" aria-hidden="true"><path d="M14.200 15.800 9.300 7.600a1.500 1.500 0 0 0-2.700.200L1 24.500l1.300.500 6.500-11.300 4 6.300zM17.800 15.800l4.900-8.200a1.500 1.500 0 0 1 2.700.200L31 24.500l-1.300.500-6.500-11.300-4 6.300z"/><circle cx="16" cy="19" r="4.200"/></svg>MissionFoil Studio</a>
+  <nav aria-label="Page"><a href="#how">How it works</a><a href="#formulas">Formulas</a><a href="#accuracy">Accuracy</a><a href="#team">Team</a></nav>
+  <a class="cta small" href="app.html" data-go>Start designing</a>
 </header>
-<main id="work">
-  <aside id="left" aria-label="Parameters"><h1>Loading aerofoil data</h1></aside>
-  <section id="mid">
-    <div id="stage" aria-label="Aircraft model">
-      <canvas id="gl" aria-label="3D model. Drag empty space to orbit, scroll to zoom, click a part to edit it."></canvas>
-      <svg id="dim" aria-hidden="true"><path/><text text-anchor="middle"></text></svg>
-      <div id="ov"></div>
-      <div id="caption"></div>
-      <p id="none"><b>No aircraft yet</b>Choose a platform type to see it here.</p>
-      <div id="views" class="seg dark" role="group" aria-label="View"></div>
+<main id="main">
+  <div id="story">
+    <div id="stage" aria-hidden="true"><canvas id="gl"></canvas><span id="dimL"></span></div>
+    <div id="text">
+      <section class="ch hero" id="top"><div class="tx">
+        <h1>From mission to flight time, in one browser tab</h1>
+        <p>MissionFoil Studio is a design tool for small UAVs. It ranks aerofoils on your own aircraft, tests the shape in a wind tunnel and tells you how long it will fly.</p>
+        <div class="go"><a class="cta" href="app.html" data-go>Start designing</a><a class="quiet" href="#how">See how it works</a></div>
+        <p class="fine">Free, with nothing to install.</p>
+      </div></section>
+
+      <section class="ch" id="how"><div class="tx">
+        <h2>Say what it has to do</h2>
+        <p>Set the endurance, stall speed, mass and span it must meet, then choose from nine platforms. Each one loads a complete, balanced aircraft you can change.</p>
+        <div class="read"><b id="pName">Fixed wing</b><span id="pNote">Tube body, wing and tail. The easiest to get flying.</span></div>
+      </div></section>
+
+      <section class="ch"><div class="tx">
+        <h2>The longest flight is not always the best wing</h2>
+        <p>Every aerofoil is flown on your aircraft, at your speed and weight. Here NACA 2412 stays up longest, but 4215 trades three minutes for more stability and a lower stall speed, so it ranks first.</p>
+        <table class="foils"><thead><tr><th>NACA</th><th>Endurance</th><th>Stability</th><th>Stall speed</th></tr></thead><tbody id="foils">
+          <tr><td>0012</td><td>76 min</td><td>62 / 100</td><td>10.4 m/s</td></tr><tr><td>2412</td><td>79 min</td><td>54 / 100</td><td>9.5 m/s</td></tr><tr><td>4215</td><td>76 min</td><td>71 / 100</td><td>8.6 m/s</td></tr></tbody></table>
+      </div></section>
+
+      <section class="ch"><div class="tx">
+        <h2>Pull the wing out and watch the numbers move</h2>
+        <p>Drag the shape in 3D or type exact sizes. A longer wing glides better, but it weighs more, so the flight time hardly changes.</p>
+        <dl class="live"><div><dt>Lift-to-drag</dt><dd id="gLd">14.7</dd></div><div><dt>Take-off mass</dt><dd id="gM">2.43 kg</dd></div><div><dt>Endurance</dt><dd id="gE">75 min</dd></div></dl>
+      </div></section>
+
+      <section class="ch"><div class="tx">
+        <h2>Put it in the wind tunnel</h2>
+        <p>These lines are solved, not drawn. A panel method moves the air around your aircraft: blue has slowed down, amber has sped up over the wing.</p>
+        <div class="scale"><i></i><span>0.6</span><span>Airspeed ratio</span><span>1.4</span></div>
+        <p class="fine">There is also a live 2D tunnel, and a full 3D simulation on computers that support WebGPU.</p>
+      </div></section>
+
+      <section class="ch"><div class="tx">
+        <h2>Then find out how long it flies</h2>
+        <p>The curve shows what the bigger wing was for. Slow down from 15 to 10 m/s and the same battery lasts 32 minutes longer.</p>
+        <div class="big"><b id="eMin">107</b> <span>minutes at <span id="eV">10.0</span> m/s</span></div>
+        <svg id="curve" viewBox="0 0 420 190" preserveAspectRatio="xMinYMid" role="img" aria-label="Endurance against speed: 109 minutes at 9 m/s, 107 at 10, 75 at 15 and 32 at 22"></svg>
+      </div></section>
     </div>
-    <div id="dock"></div>
-    <section id="air" aria-label="2D wind tunnel" hidden><div id="airview"></div><div id="airN"></div><div id="airbar"></div></section>
-    <div id="sheet" hidden></div>
+  </div>
+
+  <section class="sec" id="formulas">
+    <div class="wrap">
+      <h2>Every result shows its working</h2>
+      <p class="intro">The design report lists each formula with your numbers in it, so you can check it by hand or cite it. This is the aircraft above, at 15 m/s.</p>
+      <ol class="sheet">
+        <li><span>Weight</span><i>W = m g</i><i>2.429 × 9.807</i><b>23.8 N</b></li>
+        <li><span>Lift coefficient</span><i>C<sub>L</sub> = W / (q S)</i><i>23.82 / (136.2 × 0.420)</i><b>0.416</b></li>
+        <li><span>Drag</span><i>D = q S C<sub>D</sub></i><i>136.2 × 0.420 × 0.0283</i><b>1.62 N</b></li>
+        <li><span>Electrical power</span><i>P = D V / η + P<sub>avionics</sub></i><i>1.62 × 15.0 / 0.62 + 8</i><b>47.2 W</b></li>
+        <li><span>Endurance</span><i>t = 60 E / P</i><i>60 × 59.2 / 47.2</i><b>75.2 min</b></li>
+      </ol>
+    </div>
   </section>
-  <aside id="right" aria-label="Results"></aside>
+
+  <section class="sec tint" id="accuracy">
+    <div class="wrap split">
+      <div>
+        <h2>Tested on aerofoils it had never seen</h2>
+        <p>The built-in predictor learned from 632 XFOIL polars of 128 NACA sections. To test it, each section was hidden from the model and then predicted.</p>
+        <p>The best angle is the hardest to hit because the lift-to-drag peak is flat. The average miss is about half a degree.</p>
+      </div>
+      <dl class="bars">
+        <div style="--v:98.6%"><dt>Maximum lift</dt><dd>98.6 %</dd></div>
+        <div style="--v:97.3%"><dt>Best lift-to-drag</dt><dd>97.3 %</dd></div>
+        <div style="--v:97%"><dt>Minimum drag</dt><dd>97.0 %</dd></div>
+        <div style="--v:92.2%"><dt>Stall angle</dt><dd>92.2 %</dd></div>
+        <div style="--v:89.4%"><dt>Best angle</dt><dd>89.4 %</dd></div>
+      </dl>
+      <p class="limits"><b>Know the limits.</b> Accuracy is 100 % minus the average percentage error against XFOIL, which is itself a calculation and not a wind-tunnel test. It covers NACA 4-digit sections at Reynolds 200,000 to 600,000. Use the results for early design, and verify before you build or fly.</p>
+    </div>
+  </section>
+
+  <section class="sec" id="team">
+    <div class="wrap">
+      <h2>Built by an aircraft engineering student</h2>
+      <p class="intro">MissionFoil began as a final-year project, to make early UAV design possible without repeated CFD runs or paid software.</p>
+      <div class="people">
+        <figure><img src="img/emon-rashid.jpg" width="420" height="420" loading="lazy" alt="S M Emon Rashid in a hangar"><figcaption><b>S M Emon Rashid</b>Developer. BEng Aircraft Engineering, Kingston University</figcaption></figure>
+        <figure><img src="img/louie-timajo.jpg" width="420" height="397" loading="lazy" alt="Dr. Louie Timajo beside a Beechjet 400A"><figcaption><b>Dr. Louie Timajo</b>Supervisor. Dean, Faculty of Aviation Engineering, Nilai University</figcaption></figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec dark" id="start">
+    <div class="wrap">
+      <h2>Which one will you design?</h2>
+      <ul class="types">
+      <li><a href="app.html?type=fixed"><svg viewBox="0 0 120 60" aria-hidden="true"><path d="M60.0 17.6L99.2 20.0L99.2 28.4L60.0 30.2Z"/><path d="M60.0 17.6L20.8 20.0L20.8 28.4L60.0 30.2Z"/><path d="M60.0 50.4L72.5 51.6L72.5 56.3L60.0 57.2Z"/><path d="M60.0 50.4L47.5 51.6L47.5 56.3L60.0 57.2Z"/><path d="M60.0 49.2L60.0 53.2L60.0 57.3L60.0 56.7Z"/><path d="M60.0 1.8L60.7 2.1L61.5 3.2L62.2 4.9L62.6 7.2L62.9 10.1L63.1 13.4L63.1 17.2L63.1 21.3L63.1 25.6L63.1 30.0L63.0 34.4L62.9 38.7L62.6 42.8L62.1 46.6L61.7 49.9L61.4 52.8L61.2 55.1L60.9 56.8L60.8 57.9L60.7 58.2L59.3 58.2L59.2 57.9L59.1 56.8L58.8 55.1L58.6 52.8L58.3 49.9L57.9 46.6L57.4 42.8L57.1 38.7L57.0 34.4L56.9 30.0L56.9 25.6L56.9 21.3L56.9 17.2L56.9 13.4L57.1 10.1L57.4 7.2L57.8 4.9L58.5 3.2L59.3 2.1L60.0 1.8Z"/></svg><b>Fixed wing</b><span>Tube body, wing and tail. The easiest to get flying.</span></a></li>
+      <li><a href="app.html?type=bwb"><svg viewBox="0 0 120 60" aria-hidden="true"><path d="M60.0 16.2L115.5 43.6L115.5 53.3L60.0 36.9Z"/><path d="M60.0 16.2L4.5 43.6L4.5 53.3L60.0 36.9Z"/><path d="M115.5 43.6L116.4 47.6L116.4 52.4L115.5 52.8Z"/><path d="M4.5 43.6L3.6 47.6L3.6 52.4L4.5 52.8Z"/><path d="M60.0 6.3L61.9 6.6L63.9 7.5L65.8 8.9L67.4 10.9L68.9 13.3L70.1 16.1L70.7 19.3L70.9 22.7L71.1 26.3L70.9 30.0L70.2 33.7L69.3 37.3L68.1 40.7L66.8 43.9L65.5 46.7L64.4 49.1L63.4 51.1L62.5 52.5L61.7 53.4L61.3 53.7L58.7 53.7L58.3 53.4L57.5 52.5L56.6 51.1L55.6 49.1L54.5 46.7L53.2 43.9L51.9 40.7L50.7 37.3L49.8 33.7L49.1 30.0L48.9 26.3L49.1 22.7L49.3 19.3L49.9 16.1L51.1 13.3L52.6 10.9L54.2 8.9L56.1 7.5L58.1 6.6L60.0 6.3Z"/></svg><b>Blended wing</b><span>Body and wing melt into one skin. Efficient, less forgiving.</span></a></li>
+      <li><a href="app.html?type=wing"><svg viewBox="0 0 120 60" aria-hidden="true"><path d="M60.0 12.1L115.1 41.3L115.1 53.1L60.0 33.3Z"/><path d="M60.0 12.1L4.9 41.3L4.9 53.1L60.0 33.3Z"/><path d="M115.1 41.3L116.4 47.0L116.4 52.9L115.1 52.5Z"/><path d="M4.9 41.3L3.6 47.0L3.6 52.9L4.9 52.5Z"/><path d="M60.0 6.9L60.9 7.1L61.8 7.7L62.7 8.7L63.3 10.1L63.8 11.8L64.2 13.9L64.3 16.1L64.3 18.6L64.2 21.2L64.0 23.8L63.6 26.5L63.2 29.0L62.7 31.5L62.1 33.8L61.6 35.8L61.3 37.5L61.0 38.9L60.7 39.9L60.3 40.5L60.0 40.7L60.0 40.7L59.7 40.5L59.3 39.9L59.0 38.9L58.7 37.5L58.4 35.8L57.9 33.8L57.3 31.5L56.8 29.0L56.4 26.5L56.0 23.8L55.8 21.2L55.7 18.6L55.7 16.1L55.8 13.9L56.2 11.8L56.7 10.1L57.3 8.7L58.2 7.7L59.1 7.1L60.0 6.9Z"/></svg><b>Flying wing</b><span>Swept wing with a small pod. Simple and light.</span></a></li>
+      <li><a href="app.html?type=boom"><svg viewBox="0 0 120 60" aria-hidden="true"><path d="M60.0 11.7L104.1 14.2L104.1 22.5L60.0 23.9Z"/><path d="M60.0 11.7L15.9 14.2L15.9 22.5L60.0 23.9Z"/><path d="M60.0 51.3L70.3 51.3L70.3 57.5L60.0 57.5Z"/><path d="M60.0 51.3L49.7 51.3L49.7 57.5L60.0 57.5Z"/><path d="M70.3 50.7L70.3 53.6L70.3 57.6L70.3 57.4Z"/><path d="M49.7 50.7L49.7 53.6L49.7 57.6L49.7 57.4Z"/><path d="M61.1 1.8L61.5 2.0L62.3 2.5L63.2 3.5L63.5 4.7L63.6 6.3L63.7 8.1L63.7 10.1L63.5 12.3L63.2 14.6L63.0 17.0L62.8 19.4L62.6 21.7L62.3 23.9L62.1 25.9L61.8 27.8L61.6 29.3L61.4 30.5L61.3 31.5L61.1 32.0L61.1 32.2L58.9 32.2L58.9 32.0L58.7 31.5L58.6 30.5L58.4 29.3L58.2 27.8L57.9 25.9L57.7 23.9L57.4 21.7L57.2 19.4L57.0 17.0L56.8 14.6L56.5 12.3L56.3 10.1L56.3 8.1L56.4 6.3L56.5 4.7L56.8 3.5L57.7 2.5L58.5 2.0L58.9 1.8Z"/><path d="M70.3 18.0L70.4 18.2L70.6 19.0L70.7 20.2L70.8 21.8L70.8 23.9L70.9 26.3L70.9 29.0L70.9 31.9L70.9 34.9L70.9 38.1L70.9 41.2L70.8 44.3L70.8 47.2L70.7 49.9L70.7 52.3L70.6 54.4L70.6 56.0L70.6 57.2L70.6 58.0L70.6 58.2L70.0 58.2L70.0 58.0L70.0 57.2L70.0 56.0L70.0 54.4L69.9 52.3L69.9 49.9L69.8 47.2L69.8 44.3L69.7 41.2L69.7 38.1L69.7 34.9L69.7 31.9L69.7 29.0L69.7 26.3L69.8 23.9L69.8 21.8L69.9 20.2L70.0 19.0L70.2 18.2L70.3 18.0Z"/><path d="M49.7 18.0L49.8 18.2L50.0 19.0L50.1 20.2L50.2 21.8L50.2 23.9L50.3 26.3L50.3 29.0L50.3 31.9L50.3 34.9L50.3 38.1L50.3 41.2L50.2 44.3L50.2 47.2L50.1 49.9L50.1 52.3L50.0 54.4L50.0 56.0L50.0 57.2L50.0 58.0L50.0 58.2L49.4 58.2L49.4 58.0L49.4 57.2L49.4 56.0L49.4 54.4L49.3 52.3L49.3 49.9L49.2 47.2L49.2 44.3L49.1 41.2L49.1 38.1L49.1 34.9L49.1 31.9L49.1 29.0L49.1 26.3L49.2 23.9L49.2 21.8L49.3 20.2L49.4 19.0L49.6 18.2L49.7 18.0Z"/></svg><b>Twin boom</b><span>Pusher motor behind a short pod, clear view forward.</span></a></li>
+      <li><a href="app.html?type=glider"><svg viewBox="0 0 120 60" aria-hidden="true"><path d="M60.0 15.3L116.4 17.4L116.4 22.2L60.0 24.4Z"/><path d="M60.0 15.3L3.6 17.4L3.6 22.2L60.0 24.4Z"/><path d="M60.0 47.4L60.0 51.5L60.0 55.5L60.0 52.8Z"/><path d="M60.0 51.5L69.5 52.3L69.5 55.3L60.0 55.8Z"/><path d="M60.0 51.5L50.5 52.3L50.5 55.3L60.0 55.8Z"/><path d="M60.0 2.9L60.5 3.2L60.9 4.2L61.4 5.8L61.7 8.1L61.9 10.8L62.0 14.1L62.0 17.7L61.8 21.6L61.4 25.8L61.1 30.0L60.7 34.2L60.4 38.4L60.4 42.3L60.3 45.9L60.3 49.2L60.3 51.9L60.3 54.2L60.3 55.8L60.2 56.8L60.2 57.1L59.8 57.1L59.8 56.8L59.7 55.8L59.7 54.2L59.7 51.9L59.7 49.2L59.7 45.9L59.6 42.3L59.6 38.4L59.3 34.2L58.9 30.0L58.6 25.8L58.2 21.6L58.0 17.7L58.0 14.1L58.1 10.8L58.3 8.1L58.6 5.8L59.1 4.2L59.5 3.2L60.0 2.9Z"/></svg><b>Glider</b><span>Long, thin wing for the longest flights.</span></a></li>
+      <li><a href="app.html?type=canard"><svg viewBox="0 0 120 60" aria-hidden="true"><path d="M60.0 31.9L99.5 47.9L99.5 55.3L60.0 46.0Z"/><path d="M60.0 31.9L20.5 47.9L20.5 55.3L60.0 46.0Z"/><path d="M99.5 47.9L100.5 52.3L100.5 56.0L99.5 54.9Z"/><path d="M20.5 47.9L19.5 52.3L19.5 56.0L20.5 54.9Z"/><path d="M60.0 6.9L73.0 8.0L73.0 12.0L60.0 12.5Z"/><path d="M60.0 6.9L47.0 8.0L47.0 12.0L60.0 12.5Z"/><path d="M60.0 1.8L60.4 2.1L60.8 3.2L61.2 4.9L61.6 7.2L62.0 10.1L62.3 13.4L62.6 17.2L62.8 21.3L62.9 25.6L62.9 30.0L62.9 34.4L62.8 38.7L62.7 42.8L62.4 46.6L62.2 49.9L62.0 52.8L61.7 55.1L61.5 56.8L61.4 57.9L61.3 58.2L58.7 58.2L58.6 57.9L58.5 56.8L58.3 55.1L58.0 52.8L57.8 49.9L57.6 46.6L57.3 42.8L57.2 38.7L57.1 34.4L57.1 30.0L57.1 25.6L57.2 21.3L57.4 17.2L57.7 13.4L58.0 10.1L58.4 7.2L58.8 4.9L59.2 3.2L59.6 2.1L60.0 1.8Z"/></svg><b>Canard</b><span>Small wing in front, main wing behind.</span></a></li>
+      <li><a href="app.html?type=sitter"><svg viewBox="0 0 120 60" aria-hidden="true"><path d="M60.0 14.8L114.9 28.2L114.9 46.2L60.0 39.8Z"/><path d="M60.0 14.8L5.1 28.2L5.1 46.2L60.0 39.8Z"/><path d="M114.9 28.2L116.4 34.8L116.4 43.8L114.9 45.3Z"/><path d="M5.1 28.2L3.6 34.8L3.6 43.8L5.1 45.3Z"/><path d="M60.0 7.1L61.2 7.3L62.5 8.2L63.7 9.6L64.6 11.4L65.3 13.8L65.8 16.5L66.0 19.6L65.9 22.9L65.8 26.4L65.6 30.0L65.0 33.6L64.4 37.1L63.7 40.4L62.9 43.5L62.3 46.2L61.8 48.6L61.3 50.4L60.9 51.8L60.5 52.7L60.0 52.9L60.0 52.9L59.5 52.7L59.1 51.8L58.7 50.4L58.2 48.6L57.7 46.2L57.1 43.5L56.3 40.4L55.6 37.1L55.0 33.6L54.4 30.0L54.2 26.4L54.1 22.9L54.0 19.6L54.2 16.5L54.7 13.8L55.4 11.4L56.3 9.6L57.5 8.2L58.8 7.3L60.0 7.1Z"/><path d="M86.9 15.0L87.3 15.1L87.7 15.4L88.0 16.0L88.3 16.8L88.5 17.8L88.6 19.0L88.6 20.2L88.6 21.7L88.6 23.1L88.6 24.6L88.6 26.2L88.5 27.6L88.3 29.0L88.1 30.3L87.9 31.5L87.8 32.5L87.7 33.3L87.7 33.9L87.6 34.2L87.6 34.3L86.3 34.3L86.2 34.2L86.2 33.9L86.1 33.3L86.0 32.5L85.9 31.5L85.8 30.3L85.6 29.0L85.4 27.6L85.3 26.2L85.3 24.6L85.2 23.1L85.2 21.7L85.2 20.2L85.3 19.0L85.4 17.8L85.6 16.8L85.8 16.0L86.2 15.4L86.6 15.1L86.9 15.0Z"/><path d="M33.1 15.0L33.4 15.1L33.8 15.4L34.2 16.0L34.4 16.8L34.6 17.8L34.7 19.0L34.8 20.2L34.8 21.7L34.8 23.1L34.7 24.6L34.7 26.2L34.6 27.6L34.4 29.0L34.2 30.3L34.1 31.5L34.0 32.5L33.9 33.3L33.8 33.9L33.8 34.2L33.7 34.3L32.4 34.3L32.4 34.2L32.3 33.9L32.3 33.3L32.2 32.5L32.1 31.5L31.9 30.3L31.7 29.0L31.5 27.6L31.4 26.2L31.4 24.6L31.4 23.1L31.4 21.7L31.4 20.2L31.4 19.0L31.5 17.8L31.7 16.8L32.0 16.0L32.3 15.4L32.7 15.1L33.1 15.0Z"/></svg><b>Tailsitter</b><span>Takes off standing on its tail, then tips over to fly.</span></a></li>
+      <li><a href="app.html?type=hybrid"><svg viewBox="0 0 120 60" aria-hidden="true"><path d="M60.0 14.1L105.6 16.6L105.6 24.9L60.0 26.2Z"/><path d="M60.0 14.1L14.4 16.6L14.4 24.9L60.0 26.2Z"/><path d="M60.0 50.4L73.0 50.4L73.0 56.5L60.0 56.5Z"/><path d="M60.0 50.4L47.0 50.4L47.0 56.5L60.0 56.5Z"/><path d="M73.0 49.7L73.0 52.7L73.0 56.7L73.0 56.4Z"/><path d="M47.0 49.7L47.0 52.7L47.0 56.7L47.0 56.4Z"/><path d="M61.0 1.8L61.4 2.0L62.2 2.6L63.0 3.7L63.3 5.1L63.4 6.9L63.5 9.0L63.5 11.3L63.3 13.8L63.0 16.4L62.8 19.2L62.6 21.9L62.4 24.5L62.2 27.0L62.0 29.4L61.7 31.4L61.5 33.2L61.3 34.6L61.2 35.7L61.1 36.3L61.0 36.5L59.0 36.5L58.9 36.3L58.8 35.7L58.7 34.6L58.5 33.2L58.3 31.4L58.0 29.4L57.8 27.0L57.6 24.5L57.4 21.9L57.2 19.2L57.0 16.4L56.7 13.8L56.5 11.3L56.5 9.0L56.6 6.9L56.7 5.1L57.0 3.7L57.8 2.6L58.6 2.0L59.0 1.8Z"/><path d="M73.0 4.4L73.1 4.7L73.3 5.7L73.4 7.3L73.5 9.5L73.6 12.3L73.6 15.5L73.6 19.1L73.6 23.0L73.6 27.1L73.6 31.3L73.6 35.5L73.6 39.6L73.5 43.5L73.4 47.1L73.4 50.3L73.4 53.1L73.3 55.3L73.3 56.9L73.3 57.9L73.3 58.2L72.7 58.2L72.7 57.9L72.7 56.9L72.7 55.3L72.7 53.1L72.7 50.3L72.6 47.1L72.5 43.5L72.5 39.6L72.4 35.5L72.4 31.3L72.4 27.1L72.4 23.0L72.4 19.1L72.4 15.5L72.5 12.3L72.5 9.5L72.6 7.3L72.8 5.7L72.9 4.7L73.0 4.4Z"/><path d="M47.0 4.4L47.1 4.7L47.2 5.7L47.4 7.3L47.5 9.5L47.5 12.3L47.6 15.5L47.6 19.1L47.6 23.0L47.6 27.1L47.6 31.3L47.6 35.5L47.5 39.6L47.5 43.5L47.4 47.1L47.3 50.3L47.3 53.1L47.3 55.3L47.3 56.9L47.3 57.9L47.3 58.2L46.7 58.2L46.7 57.9L46.7 56.9L46.7 55.3L46.6 53.1L46.6 50.3L46.6 47.1L46.5 43.5L46.4 39.6L46.4 35.5L46.4 31.3L46.4 27.1L46.4 23.0L46.4 19.1L46.4 15.5L46.4 12.3L46.5 9.5L46.6 7.3L46.7 5.7L46.9 4.7L47.0 4.4Z"/></svg><b>Hybrid VTOL</b><span>Four lift props on booms, one pusher for cruise.</span></a></li>
+      <li><a href="app.html?type=xwing"><svg viewBox="0 0 120 60" aria-hidden="true"><path d="M60.0 22.1L86.8 30.4L86.8 42.3L60.0 40.5Z"/><path d="M60.0 22.1L33.2 30.4L33.2 42.3L60.0 40.5Z"/><path d="M60.0 22.1L86.8 30.4L86.8 42.3L60.0 40.5Z"/><path d="M60.0 22.1L33.2 30.4L33.2 42.3L60.0 40.5Z"/><path d="M60.0 1.8L60.7 2.1L61.4 3.2L62.1 4.9L62.7 7.2L63.4 10.1L63.9 13.4L64.4 17.2L64.7 21.3L65.0 25.6L65.0 30.0L64.9 34.4L64.7 38.7L64.5 42.8L64.1 46.6L63.7 49.9L63.3 52.8L62.9 55.1L62.5 56.8L62.3 57.9L62.2 58.2L57.8 58.2L57.7 57.9L57.5 56.8L57.1 55.1L56.7 52.8L56.3 49.9L55.9 46.6L55.5 42.8L55.3 38.7L55.1 34.4L55.0 30.0L55.0 25.6L55.3 21.3L55.6 17.2L56.1 13.4L56.6 10.1L57.3 7.2L57.9 4.9L58.6 3.2L59.3 2.1L60.0 1.8Z"/><path d="M86.8 27.4L87.3 27.5L87.8 27.9L88.2 28.4L88.6 29.1L88.8 30.0L89.0 31.1L89.0 32.3L89.0 33.6L89.0 35.0L89.0 36.4L88.9 37.8L88.8 39.1L88.6 40.4L88.3 41.6L88.1 42.7L88.0 43.6L87.9 44.3L87.8 44.9L87.7 45.2L87.7 45.3L86.0 45.3L86.0 45.2L85.9 44.9L85.8 44.3L85.7 43.6L85.6 42.7L85.3 41.6L85.1 40.4L84.9 39.1L84.8 37.8L84.7 36.4L84.7 35.0L84.7 33.6L84.7 32.3L84.7 31.1L84.9 30.0L85.1 29.1L85.4 28.4L85.9 27.9L86.4 27.5L86.8 27.4Z"/><path d="M33.2 27.4L33.6 27.5L34.1 27.9L34.6 28.4L34.9 29.1L35.1 30.0L35.3 31.1L35.3 32.3L35.3 33.6L35.3 35.0L35.3 36.4L35.2 37.8L35.1 39.1L34.9 40.4L34.7 41.6L34.4 42.7L34.3 43.6L34.2 44.3L34.1 44.9L34.0 45.2L34.0 45.3L32.3 45.3L32.3 45.2L32.2 44.9L32.1 44.3L32.0 43.6L31.9 42.7L31.7 41.6L31.4 40.4L31.2 39.1L31.1 37.8L31.0 36.4L31.0 35.0L31.0 33.6L31.0 32.3L31.0 31.1L31.2 30.0L31.4 29.1L31.8 28.4L32.2 27.9L32.7 27.5L33.2 27.4Z"/><path d="M86.8 27.4L87.3 27.5L87.8 27.9L88.2 28.4L88.6 29.1L88.8 30.0L89.0 31.1L89.0 32.3L89.0 33.6L89.0 35.0L89.0 36.4L88.9 37.8L88.8 39.1L88.6 40.4L88.3 41.6L88.1 42.7L88.0 43.6L87.9 44.3L87.8 44.9L87.7 45.2L87.7 45.3L86.0 45.3L86.0 45.2L85.9 44.9L85.8 44.3L85.7 43.6L85.6 42.7L85.3 41.6L85.1 40.4L84.9 39.1L84.8 37.8L84.7 36.4L84.7 35.0L84.7 33.6L84.7 32.3L84.7 31.1L84.9 30.0L85.1 29.1L85.4 28.4L85.9 27.9L86.4 27.5L86.8 27.4Z"/><path d="M33.2 27.4L33.6 27.5L34.1 27.9L34.6 28.4L34.9 29.1L35.1 30.0L35.3 31.1L35.3 32.3L35.3 33.6L35.3 35.0L35.3 36.4L35.2 37.8L35.1 39.1L34.9 40.4L34.7 41.6L34.4 42.7L34.3 43.6L34.2 44.3L34.1 44.9L34.0 45.2L34.0 45.3L32.3 45.3L32.3 45.2L32.2 44.9L32.1 44.3L32.0 43.6L31.9 42.7L31.7 41.6L31.4 40.4L31.2 39.1L31.1 37.8L31.0 36.4L31.0 35.0L31.0 33.6L31.0 32.3L31.0 31.1L31.2 30.0L31.4 29.1L31.8 28.4L32.2 27.9L32.7 27.5L33.2 27.4Z"/></svg><b>X-wing quad</b><span>Four wings in an X with a motor on each. Lifts off vertically.</span></a></li>
+      </ul>
+    </div>
+  </section>
 </main>
-<div id="tunnel" hidden></div>
-<dialog id="rep" aria-label="Design report"><div class="rb"><b>Design report</b><button class="btn" id="repPrint">Print or save as PDF</button><button class="btn" id="repSave">Download HTML</button><button class="btn" id="repX">Close</button></div><iframe id="repF" title="Design report"></iframe></dialog>
-<dialog id="start" aria-labelledby="startT"></dialog>
-<div id="toast" role="status"></div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="core.js"></script>
-<script src="presets.js"></script>
-<script src="scene.js"></script>
-<script src="tunnel2d.js"></script>
-<script src="tip.js"></script>
-<script src="report.js"></script>
-<script src="guide.js"></script>
+<footer><div class="wrap"><span>MissionFoil Studio, by S M Emon Rashid</span><a href="https://github.com/smemon117/missionfoil-studio">Source on GitHub</a><span>2D tunnel by <a href="https://ambystomatechnologies.github.io/wind-tunnel-simulator/">Ambystoma Technologies</a>, 3D graphics by three.js</span></div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" defer></script>
+<script src="core.js" defer></script>
+<script src="scene.js" defer></script>
+<script src="landing.js" defer></script>
 </body>
 </html>

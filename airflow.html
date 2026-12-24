@@ -13,7 +13,7 @@ button,input,select{font:inherit;color:inherit;letter-spacing:inherit}button{cur
 :focus-visible{outline:2px solid var(--acc);outline-offset:-1px}
 svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-</style><script>if (new URLSearchParams(location.search).has("embed")) { document.documentElement.classList.add("embed"); document.documentElement.dataset.theme = "light"; } else location.replace("./" + (location.hash || "#airflow"));</script></head><body>
+</style><script>if (new URLSearchParams(location.search).has("embed")) { document.documentElement.classList.add("embed"); document.documentElement.dataset.theme = "light"; } else location.replace("app.html" + (location.hash || "#airflow"));</script></head><body>
 <style>
 #app{height:100dvh;display:grid;gap:1px;background:var(--line);grid-template:"bar bar bar" 38px "modes modes modes" 40px "tree view panel" minmax(0,1fr) "tree dock panel" auto "stat stat stat" 25px/232px minmax(0,1fr) 316px}
 #app>*{background:var(--pan)}
@@ -30,19 +30,19 @@ svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5;stro
 @media(max-width:900px){#app{grid-template:"bar" 46px "view" 45dvh "strip" auto "tree" auto "panel" minmax(0,1fr) "modes" 56px/minmax(0,1fr)}#app.doc{grid-template:"bar" 46px "view" minmax(0,1.5fr) "panel" minmax(0,1fr) "modes" 56px/minmax(0,1fr)}
 #bar .mn:not(#only),#bar #guided,#bar h1 span{display:none}#only{display:block}#bar h1{padding-right:2px}.mn{height:40px;font-weight:500}.ib{width:42px;height:40px}#file{height:40px;font-size:16px;font-weight:500}
 #modes{padding:0}#modes button{flex:1;flex-direction:column;justify-content:center;gap:2px;padding:0;box-shadow:inset 0 2px transparent}#modes button[aria-current]{box-shadow:inset 0 2px var(--acc)}#menu button{padding:11px 12px;font-size:15px}#stat,#dock{display:none!important}}
-/* inside index.html the module bar replaces these two bars */
+/* inside app.html the module bar replaces these two bars */
 .embed #bar,.embed #modes{display:none}.embed #app{grid-template:"panel view tree" minmax(0,1fr) "panel dock tree" auto "stat stat stat" 25px/372px minmax(0,1fr) 308px}
 /* same look as guide.css */
 .embed{--bg:#f4f6fa;--pan:#fff;--hd:#fff;--fld:#fff;--line:#d9dfe9;--ink:#0f1d38;--dim:#51607b;--acc:#1d5fe0;--sel:#e7effd;--ok:#17734a;--wn:#8c5300;--bad:#b3261e;--d1:#1d5fe0;--d2:#954d04;--d3:#18aa61}
 .embed body{font:14px/1.4 B612,system-ui,sans-serif}.embed #stage.tun{background:linear-gradient(#1b335f,#0b1a36 78%)}
 .embed .cap{height:auto;padding:16px 16px 2px;font-size:20px;font-weight:400;border:0}.embed #tree .cap{font-size:14px;font-weight:700;padding-bottom:6px}.embed .cap+.lead{padding:0 16px 8px}.embed #panel{padding-bottom:16px}
-.embed .gr{border:0}.embed .gr>summary{padding:0 16px;height:36px;font-weight:700}.embed .gr>div{padding:0 16px 8px}.embed #res td{padding:6px 16px}
+.embed #rq table{width:100%;border-collapse:collapse}.embed #rq td{padding:6px 16px;border-bottom:1px solid var(--line)}.embed #rq td:last-child{text-align:right}.embed #rq small{display:block;color:var(--dim);font-size:12px}.embed #rq .cap{justify-content:space-between}.embed #rq .cap span{font-weight:400}.embed #rqFix{margin:12px 16px 0;width:calc(100% - 32px);border-color:var(--acc);color:var(--acc)}.embed .gr{border:0}.embed .gr>summary{padding:0 16px;height:36px;font-weight:700}.embed .gr>div{padding:0 16px 8px}.embed #res td{padding:6px 16px}
 .embed .row,.embed .sel{grid-template-columns:112px 1fr 98px;gap:10px;height:36px;font-size:13px}.embed .sel{grid-template-columns:112px 1fr}.embed .box,.embed select{height:30px;border-color:#a9b5c9;border-radius:5px}
 .embed .seg{gap:2px;background:#e9edf4;border:0;border-radius:8px;padding:3px}.embed .seg button{border:0;background:none;border-radius:5px;height:28px;color:var(--dim)}.embed .seg button[aria-pressed=true]{background:#fff;color:var(--acc);font-weight:400;box-shadow:0 1px 2px #0f1d3826}.embed .bt{height:32px;border-color:#a9b5c9;border-radius:6px;font-weight:400}
 .embed input[type=range]::-webkit-slider-thumb{width:14px;height:14px;margin-top:-5.500px;border-radius:50%;border:2px solid var(--acc)}.embed input[type=range]::-moz-range-thumb{width:10px;height:10px;border-radius:50%;border:2px solid var(--acc)}
 .nx{display:flex;align-items:center;justify-content:center;width:calc(100% - 32px);height:40px;margin:16px;border-radius:8px;background:var(--acc);color:#fff}.nx:hover{background:#174fbd}@media(min-width:901px){.nx{position:sticky;bottom:0;box-shadow:0 0 0 16px #fff}}
 @media(max-width:1240px){.embed #app{grid-template-columns:328px minmax(0,1fr) 260px}}
-@media(max-width:900px){.embed #app{grid-template:"view" 45dvh "strip" auto "tree" auto "panel" minmax(0,1fr)/minmax(0,1fr)}}
+@media(max-width:900px){.embed #rq{display:none}.embed #app{grid-template:"view" 45dvh "strip" auto "tree" auto "panel" minmax(0,1fr)/minmax(0,1fr)}}
 </style>
 <div id="app">
 <header id="bar"><h1><svg class="logo" viewBox="0 4 32 24" aria-hidden="true"><path d="M14.200 15.800 9.300 7.600a1.500 1.500 0 0 0-2.700.200L1 24.500l1.300.500 6.500-11.300 4 6.300zM17.800 15.800l4.900-8.200a1.500 1.500 0 0 1 2.700.200L31 24.500l-1.300.500-6.500-11.300-4 6.300z"/><circle cx="16" cy="19" r="4.200"/></svg><span>MissionFoil Studio</span></h1>

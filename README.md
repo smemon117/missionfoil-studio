@@ -10,6 +10,20 @@ Start by choosing what the aircraft does and which of nine types it is. The app 
 4. **Wind tunnel**: a live 2D tunnel past the side view of the aircraft, a 3D panel method, or a 3D flow simulation on the graphics chip (WebGPU). The 3D solvers offer smoke, streamlines, particles, flowlines, surface pressure (panel method) and velocity, pressure and vorticity fields.
 5. **Performance**: battery, mass, flight time, range, stall speed, design checks, polar export and a design report with every formula.
 
+Every aircraft is saved in your browser under **My aircraft** on the start page, where you can open, duplicate, rename or delete it. Use **Save** to keep a file as well, because clearing the browser's data also clears the list.
+
+Each mission starts with its own limits. They are engineering judgement for small electric aircraft, not a standard, so change them to match your brief:
+
+| Mission | Endurance, at least | Stall speed, at most | Take-off mass, at most | Span, at most |
+|---|---|---|---|---|
+| Surveillance | 60 min | 11 m/s | 4 kg | 3000 mm |
+| Mapping | 45 min | 10.5 m/s | 3.5 kg | 2200 mm |
+| Cargo | 30 min | 13 m/s | 7 kg | 3000 mm |
+| Racing | 15 min | 15 m/s | 2.5 kg | 1500 mm |
+| General use | 40 min | 12 m/s | 5 kg | 3000 mm |
+
+If a design misses a limit, **How to fix** in the results lists changes that would meet all of them.
+
 ## Run it
 
 Browsers block the data file when the page is opened directly from disk, so use a small server:
@@ -18,7 +32,7 @@ Browsers block the data file when the page is opened directly from disk, so use 
 python3 -m http.server 8000
 ```
 
-Then open http://localhost:8000.
+Then open http://localhost:8000. That is the landing page; the app itself is `app.html`.
 
 **GitHub Pages:** push these files to the repository root, then Settings > Pages > Deploy from a branch > `main` and `/ (root)`.
 

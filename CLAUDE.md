@@ -8,7 +8,9 @@ Static site in plain JavaScript. No bundler, no framework, no npm dependencies. 
 |---|---|
 | `airflow.html`, `app.js` | Wind tunnel step, shown in an iframe as `airflow.html?embed`. It was the separate Studio page, so `app.js` still holds its other panels, which are no longer reachable. The `.embed` rules match it to `guide.css` |
 | `guide.html`, `studio.html` | Redirects for old links |
-| `index.html`, `guide.css`, `guide.js` | The app: start page, then Mission, Aerofoil, Geometry, Wind tunnel, Performance. Every slider, number box, 3D handle and chart drag goes through `edit()`. Shares the engine and the saved aircraft (`mfstudio1` in localStorage) with `airflow.html` |
+| `index.html`, `landing.css`, `landing.js` | Landing page. The scroll story uses `core.js` and `scene.js` on real designs. Chapters, camera positions and what is on stage are in `landing.js` (`K`, `frame`) |
+| `story.json`, `tools/story.js` | Numbers and smoke lines for the story. Run `node tools/story.js v` after changing `core.js` or `presets.js`, then update the matching text in `index.html` |
+| `app.html`, `guide.css`, `guide.js` | The app: start page, then Mission, Aerofoil, Geometry, Wind tunnel, Performance. Every slider, number box, 3D handle and chart drag goes through `edit()`. Shares the engine and the open aircraft (`mfstudio1` in localStorage) with `airflow.html` |
 | `core.js` | All maths, no DOM. Runs in the page, in a Web Worker and in Node |
 | `lbm.js` | WebGPU flow solver (`Sim.create`). WGSL is generated from strings |
 | `scene.js` | three.js r128 lighting, materials and meshes (`Stage`) |
@@ -29,6 +31,11 @@ Static site in plain JavaScript. No bundler, no framework, no npm dependencies. 
 - Saved projects are merged onto preset defaults in `load()`. New fields need a default in `presets.js`; do not rename existing ones.
 - Load order in `airflow.html` matters: three, core, presets, lbm, tunnel2d, scene, tip, report, app.
 - No aircraft exists until the user picks a platform (`had` in `guide.js`). Until then the 3D view is empty, the other steps are closed and nothing is saved. Do not preselect a mission or platform.
+- Saved aircraft: `mfstudio1-list` holds every one as `{ id, t, S, base, tun }`. `mfstudio1` is a copy of the open one for the tunnel iframe. Go through `open()` to switch aircraft; never replace `S` with another aircraft and `commit()`, that would overwrite the open one. `S.id` is unique per aircraft.
+- Mission limits live in `MISSIONS` in `guide.js`. Only the user or choosing a mission changes `S.goal`. Never raise a limit so that a starting aircraft passes.
+- Each setting has one home: requirements, speed, altitude, payload, platform and motor layout in Mission; sizes and positions in Geometry; battery, airframe mass and drive in Performance. Other steps link there.
+- When the app changes something the user did not touch, say so with `toast(text, label, fn)` or `undoable(text)`.
+- The tunnel iframe reads pass or fail from `parent.mfPass()`, opens fixes with `parent.mfFix()` and leaves solved conditions in `A.tun`. The report shows them only while `sig(S)` still matches.
 - Controls: sliders only for sizes and conditions worth sweeping. Limits, catalogue values and settings are typed or stepped; both pages list them in `TYPED`.
 - Slow solves report real progress from 1 to 100 (`tick` in `flow3d`, `simProg` for the simulation).
 
