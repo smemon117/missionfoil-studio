@@ -15,6 +15,8 @@ let GP = null; const pcache = new Map();
 C.setGP = g => { GP = g; pcache.clear(); };
 C.hasGP = () => !!GP;
 C.rankSet = () => GP.rank;
+// the 128 sections the model learned from, read back from its own training points
+let known = null; C.trained = () => { if (known) return known; const m = GP.targets.slope, s = new Set(); for (let i = 0; i < m.alpha.length; i++) { const q = [0, 1, 2].map(k => Math.round(m.X[i * 4 + k] * m.sd[k] + m.mu[k])); s.add('' + q[0] + q[1] + String(q[2]).padStart(2, '0')); } return known = s; };
 
 /* ---------- aerofoil polars: verified XFOIL library from MissionFoil ---------- */
 // LIB[code][Re in thousands] = { a, cl, cd, m: [Cl/Cd max, Cl max, stall], legacy }. Points where XFOIL stopped converging repeat
@@ -82,8 +84,10 @@ C.kind = kind;
 // motor setup. type holds the older single choice (nose, push, twin, quad, lift); push and vt extend it to pushers on the wing and lift props with any cruise setup
 C.drive = s => { const M = s.motor, n = M.type === 'twin' ? 2 : M.type === 'quad' ? 4 : 1; return { n, push: n === 1 ? M.type !== 'nose' : !!M.push, lift: s.booms.on && (M.type === 'lift' || !!M.vt) }; };
 // changing the number of props keeps the total disc area (unless lift props share the diameter), and moves wing props clear of the fuselage and booms
-C.setDrive = (s, o) => { const a = C.drive(s), d = { ...a, ...o }, M = s.motor; if (d.n !== a.n && !d.lift) M.d = Math.max(80, Math.min(900, Math.round(M.d * Math.sqrt(a.n / d.n) / 5) * 5)); M.type = d.n === 4 ? 'quad' : d.n === 2 ? 'twin' : d.push ? 'push' : 'nose'; M.push = d.push; M.vt = d.lift && s.booms.on;
+C.setDrive = (s, o) => { const a = C.drive(s), d = { ...a, ...o }, M = s.motor; if (d.n !== a.n && !d.lift) M.d = Math.max(80, Math.min(900, Math.round(M.d * Math.sqrt(a.n / d.n) / 5) * 5)); const up = a.n === 1 && !!M.dz; if (d.n !== a.n || d.push !== a.push) M.dx = M.dz = M.y2 = 0; if (!d.lift) M.l1 = M.l2 = 0; M.type = d.n === 4 ? 'quad' : d.n === 2 ? 'twin' : d.push ? 'push' : 'nose'; M.push = d.push; M.vt = d.lift && s.booms.on; if (up && d.n === 1 && d.push !== a.push) C.pylon(s);
   if (d.n > 1) { const gap = M.d / 2 + 10, body = Math.max(...s.body.w) / 2 + gap; M.y = Math.max(M.y, body); if (s.booms.on && Math.abs(M.y - s.booms.y) < gap + s.booms.d / 2) { const out = s.booms.y + gap + s.booms.d / 2; M.y = out; } M.y = Math.round(Math.min(M.y, s.wing.span / 2) / 5) * 5; } };
+// a single prop on a pylon over the wing, high enough to clear the fuselage and the wing
+C.pylon = s => { const M = s.motor; M.dx = M.dz = 0; const ac = C.build(s), p = ac.props.find(q => !q.up), b = ac.main, w = ac.wing; let top = w.le[2]; for (let i = 0; i <= 20; i++) top = Math.max(top, b.c(i / 20) + b.b(i / 20)); M.dx = Math.round((w.le[0] + w.cr * (C.drive(s).push ? .75 : .1) - p.x) * 1000); M.dz = Math.round((top + p.D / 2 + .02 - p.z) * 1000); };
 C.MISSIONS = {
   Surveillance: { w: [.5, .35, .15], t: 10, why: 'long flights with a steady camera' },
   Mapping: { w: [.4, .45, .15], t: 9, why: 'slow, level flight that holds its attitude' },
@@ -221,11 +225,18 @@ C.build = s => {
   if (s.canard.on) W.push(mkSurf({ part: 'canard', name: 'Canard', le: [m(s.canard.x), 0, m(s.canard.z)], cr: m(s.canard.c), ct: m(s.canard.c) * .7, dx: m(s.canard.c) * .2, s: m(s.canard.span) / 2, g: 0, mirror: true, inc: s.canard.inc, code: '2410' }));
   // cruise props: one on the centre line, or two or four on the wing, each pulling or pushing. blow is the wing area in a puller's slipstream, body the part behind it
   const M = s.motor, D = m(M.d), dr = C.drive(s), prop = (x, y, z, o) => R.push({ x, y, z, D, up: false, lift: !!s.sitter, push: dr.push, blow: 0, body: null, ...o }), nac = (x, y, z, len, r) => { const b = pod('Motor pods', 'motor', x, y, z, len, r, .8); B.push(b); return b; };
-  const zc = u => main.c(u), onWing = (st, y, len, r, back) => { for (const k of [1, -1]) { const x0 = st.x + (dr.push ? .35 : -back) * st.c, b = nac(x0 * 1000, k * y * 1000, st.z * 1000, st.c * len, r); prop(dr.push ? x0 + b.L + .008 : x0 - .008, k * y, st.z, { body: b, blow: D * st.c }); } };
-  if (dr.n === 1) dr.push ? prop(main.L + .012, 0, zc(1)) : prop(-.012, 0, zc(0), { body: main, blow: Math.max(0, D - 2 * main.am) * cw });
+  // ox and oz move the prop from its standard place, forward or aft and up or down. The pod stretches to follow it and a strut joins it to the airframe
+  const zc = u => main.c(u), ox = m(M.dx || 0), oz = s.xwing ? 0 : m(M.dz || 0);
+  const strut = (x, y, z0, z1, c) => { if (Math.abs(z1 - z0) > .015) W.push(mkSurf({ part: 'motor', name: 'Motor struts', le: [x, y, z0], cr: c, ct: c * .8, dx: c * .1, s: Math.abs(z1 - z0), g: z1 > z0 ? PI / 2 : -PI / 2, mirror: y > 0, code: '0012', fin: 1 })); };
+  const onWing = (st, y, len, r, back) => { const z = st.z + oz, len1 = Math.max(60, st.c * len + (dr.push ? ox : -ox) * 1000), x0 = dr.push ? st.x + .35 * st.c + (st.c * len / 1000 + ox) - len1 / 1000 : st.x - back * st.c + ox, c = Math.min(.3 * st.c, len1 / 1000); if (oz) strut(Math.max(x0, Math.min(x0 + len1 / 1000 - c, st.x + .25 * st.c)), y, st.z, z, c);
+    for (const k of [1, -1]) { const b = nac(x0 * 1000, k * y * 1000, z * 1000, len1, r); prop(dr.push ? x0 + b.L + .008 : x0 - .008, k * y, z, { body: b, blow: 2 * Math.sqrt(Math.max(0, D * D / 4 - oz * oz)) * st.c, off: oz }); } };
+  if (dr.n === 1 && !ox && !oz) dr.push ? prop(main.L + .012, 0, zc(1)) : prop(-.012, 0, zc(0), { body: main, blow: Math.max(0, D - 2 * main.am) * cw });
+  else if (dr.n === 1) { // moved off the nose or tail: its own pod, on a strut unless the fuselage already carries it
+    const x = (dr.push ? main.L + .012 : -.012) + ox, z = zc(dr.push ? 1 : 0) + oz, mid = x + (dr.push ? -.06 : .06), xa = Math.max(.08, Math.min(.92, mid / main.L)) * main.L, u = xa / main.L, f = dr.push ? Math.min(x - .118, xa - .03) : x + .008, e = dr.push ? x - .008 : Math.max(x + .118, xa + .03), h = z - zc(u), b = nac(f * 1000, 0, z * 1000, (e - f) * 1000, 17); if (Math.abs(h) > main.b(u)) strut(xa - .03, 0, zc(u) + Math.sign(h) * main.b(u) * .7, z, .06);
+    const on = Math.abs(h) < D / 2 + main.b(u), reach = x < wl.le[0] + cw / 2 ? 2 * Math.sqrt(Math.max(0, D * D / 4 - (z - wl.le[2]) ** 2)) : 0; prop(x, 0, z, { body: on && x < main.L / 2 ? main : b, blow: Math.max(0, reach - (on ? 2 * main.am : 0)) * cw, off: oz }); }
   else if (s.xwing && dr.n === 4) W.filter(q => q.main).forEach(q => { const st = station(q, 1); onWing(st, st.y, 1500, 20, .25); });
-  else { const y = Math.max(m(M.y), D * .3); onWing(atW(y), y, 900, 17, .3); if (dr.n === 4) { const y2 = Math.min(hs * .97, y + 1.1 * D); onWing(atW(y2), y2, 900, 17, .3); } }
-  if (dr.lift) for (const k of [1, -1]) { const x1 = m(s.booms.x) + .03, x2 = m(s.booms.x + s.booms.len) - .03 - (s.tail.type === 'h' ? m(t.c) * 1.6 : 0), z = boomZ + m(s.booms.d) / 2 + .02; for (const x of [x1, x2]) prop(x, k * m(s.booms.y), z, { up: true, lift: true, push: false }); }
+  else { const y = Math.max(m(M.y), D * .3); onWing(atW(y), y, 900, 17, .3); if (dr.n === 4) { const y2 = Math.min(hs * .97, M.y2 ? m(M.y2) : y + 1.1 * D); onWing(atW(y2), y2, 900, 17, .3); } }
+  if (dr.lift) for (const k of [1, -1]) { const x1 = m(s.booms.x + (M.l1 || 0)) + .03, x2 = m(s.booms.x + s.booms.len + (M.l2 || 0)) - .03 - (s.tail.type === 'h' ? m(t.c) * 1.6 : 0), z = boomZ + m(s.booms.d) / 2 + .02; for (const x of [x1, x2]) prop(x, k * m(s.booms.y), z, { up: true, lift: true, push: false }); }
   let S = 0, mac = 0; W.filter(q => q.main).forEach(q => { const a = q.area * Math.cos(q.g); S += a; mac += a * q.mac; }); mac /= S;
   const span = 2 * hs * (s.xwing ? Math.cos(45 * RAD) : 1);
   return { bodies: B, surfs: W, props: R, S, mac, span, AR: span * span / S, main, wing: wl };
@@ -324,7 +335,8 @@ C.analyse = (s, ac = C.build(s), o = {}) => {
   const cr = aero(f.v), sw = []; const Vt = Math.max(f.v * 1.35, Vs * 2.4); if (o.lite) sw.push(cr); else for (let i = 0; i <= 26; i++) sw.push(aero(Vs * 1.05 + (Vt - Vs * 1.05) * i / 26));
   const usable = wh * f.soc / 100; let hover = null, Ec = usable; if (vtol) { let Ad = 0; ac.props.filter(p => p.lift).forEach(p => Ad += PI * p.D * p.D / 4); const Ph = Math.pow(W, 1.5) / Math.sqrt(2 * air.rho * Ad) / .6; hover = { P: Ph + f.over, min: usable * f.hover / 100 / (Ph + f.over) * 60 }; Ec *= 1 - f.hover / 100; }
   const min = P => Ec / P * 60, best = f => { let i = 0; sw.forEach((q, k) => { if (f(q) < f(sw[i])) i = k; }); if (!i || i === sw.length - 1) return sw[i]; const [a, b, c] = [f(sw[i - 1]), f(sw[i]), f(sw[i + 1])], q = aero(sw[i].V + (sw[1].V - sw[0].V) * (a - c) / (2 * (a - 2 * b + c))); return f(q) < b ? q : sw[i]; }, bE = best(q => q.P), bR = best(q => q.P / q.V);
-  const cC = Math.min(cr.CL, CLm), trim = { cm: m0 + ma * (cC - CL0) / CLa, d: bal(cC)[1], part: v.ctl };
+  const cC = Math.min(cr.CL, CLm), pr = ac.props.filter(p => !p.up), cT = -cr.CD * pr.reduce((a, p) => a + (p.off || 0), 0) / (pr.length || 1) / ac.mac, // a prop moved up pushes the nose down; the offset is from its standard height
+    trim = { cm: m0 + ma * (cC - CL0) / CLa + cT, d: bal(cC)[1] - CLa * cT / det, part: v.ctl, cT };
   return { src: s.foilSrc, aero, v, munk, trim, ac, air, volt, wh, mb, mass, W, xcg, xnp, SM, xs, Vs, aS, CLm, CL0, CLa, cr, sw, hover, vtol, min: min(cr.P), km: f.v * min(cr.P) * .06, bE: { V: bE.V, min: min(bE.P) }, bR: { V: bR.V, km: bR.V * min(bR.P) * .06 }, amp: cr.P / volt, crate: cr.P / volt / (f.mah / 1000), hc: hover ? hover.P / volt / (f.mah / 1000) : 0, cmax: ch[3], ok: f.v > Vs, wl: mass / S };
 };
 // design checks: [g pass | w caution | x fail, title, detail]
@@ -334,8 +346,10 @@ C.checks = (s, r) => { const f = s.flight, fmt = (v, d = 0) => isFinite(v) ? v.t
   add(c > r.cmax ? 'x' : c > r.cmax * .7 ? 'w' : 'g', 'Battery current', `Peak ${fmt(c, 1)}C against a limit near ${r.cmax}C.`); if (r.ok) add(v < -2.5 || v > 6 ? 'w' : 'g', 'Cruise attitude', `Body sits at ${fmt(v, 1)}°.${v < -2.5 ? ' Lower the wing incidence or use less camber.' : v > 6 ? ' Raise the wing incidence or fly faster.' : ''}`);
   if (r.ok) { const { d, part } = r.trim, n = { tail: 'tail', canard: 'front wing', elevon: 'elevons' }[part], a = Math.abs(d), hi = part === 'elevon' ? 8 : 3, max = part === 'elevon' ? 15 : 10; add(a > max ? 'x' : a > hi ? 'w' : 'g', 'Cruise trim', `${part === 'elevon' ? `Elevons ${fmt(a, 1)}° ${d < 0 ? 'up' : 'down'}` : `The ${n} needs ${fmt(a, 1)}° ${d < 0 ? 'less' : 'more'} incidence or elevator`} at cruise.${a > max ? ' That is more than the control can hold: use less camber or move the battery.' : a > hi ? (part === 'elevon' ? ' More washout or less camber would reduce it.' : ' Reset the incidence to free the elevator.') : ''}`); }
   { const P = r.ac.props.filter(p => !p.up), M = r.ac.main, by = s.booms.y / 1000, b0 = s.booms.x / 1000, b1 = b0 + s.booms.len / 1000, hit = [];
-    P.forEach((p, i) => { const u = (p.x - M.x0) / M.L, y = Math.abs(p.y); if (y > .001 && u > 0 && u < 1 && Math.hypot(p.y, p.z - M.z0 - M.c(u)) < p.D / 2 + M.a(u)) hit.push('the fuselage'); if (s.booms.on && p.x > b0 && p.x < b1 && Math.abs(y - by) < p.D / 2 + s.booms.d / 2000 && (y < by - .02 || y > by + .02 || p.push)) hit.push('a boom'); P.forEach((q, j) => { if (j > i && Math.abs(p.x - q.x) < p.D * .3 && Math.hypot(p.y - q.y, p.z - q.z) < p.D) hit.push('another propeller'); }); });
-    add(hit.length ? 'x' : 'g', 'Propeller clearance', hit.length ? `A propeller hits ${[...new Set(hit)].join(' and ')}. Use a smaller diameter or move the motors.` : 'Propellers clear the fuselage, booms and each other.'); }
+    P.forEach((p, i) => { const u = (p.x - M.x0) / M.L, y = Math.abs(p.y); if (u > 0 && u < 1 && Math.hypot(p.y, p.z - M.z0 - M.c(u)) < p.D / 2 + (y > .001 ? M.a(u) : M.b(u))) hit.push('the fuselage');
+      for (const q of r.ac.surfs) if (q.part !== 'motor') for (const k of q.mirror ? [1, -1] : [1]) for (let j = 0; j <= 24; j++) { const t = station(q, j / 24); if (p.x > t.x && p.x < t.x + t.c && Math.hypot(k * t.y - p.y, t.z - p.z) < p.D / 2) { hit.push({ wing: 'the wing', tail: 'the tail', canard: 'the front wing' }[q.part]); break; } }
+       if (s.booms.on && p.x > b0 && p.x < b1 && Math.abs(y - by) < p.D / 2 + s.booms.d / 2000 && (y < by - .02 || y > by + .02 || p.push)) hit.push('a boom'); P.forEach((q, j) => { if (j > i && Math.abs(p.x - q.x) < p.D * .3 && Math.hypot(p.y - q.y, p.z - q.z) < p.D) hit.push('another propeller'); }); });
+    add(hit.length ? 'x' : 'g', 'Propeller clearance', hit.length ? `A propeller hits ${[...new Set(hit)].join(' and ')}. Use a smaller diameter or move the propeller.` : 'Propellers clear the airframe and each other.'); }
   const R = r.cr.Re; add(R < 2e5 || R > 6e5 ? 'w' : 'g', 'Aerofoil data range', `Reynolds ${fmt(R / 1000)}k; the predictor covers 200k to 600k.${R < 2e5 ? ' Real lift will be lower and drag higher.' : ''}`); if (r.hover) add(r.hover.min < 1.5 ? 'w' : 'g', 'Hover reserve', `${fmt(r.hover.P)} W, ${fmt(r.hover.min, 1)} min from ${f.hover}% of the battery.`); return K; };
 // battery position (mm) that gives a target static margin
 C.balance = (s, target) => { const r = C.analyse(s), want = r.xnp - target / 100 * r.ac.mac; const x = (want * r.mass - s.flight.struct * r.xs - s.flight.pay * s.flight.xp / 1000) / r.mb * 1000; return x; };

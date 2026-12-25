@@ -10,7 +10,7 @@ Static site in plain JavaScript. No bundler, no framework, no npm dependencies. 
 | `guide.html`, `studio.html` | Redirects for old links |
 | `index.html`, `landing.css`, `landing.js` | Landing page. The scroll story uses `core.js` and `scene.js` on real designs. Chapters, camera positions and what is on stage are in `landing.js` (`K`, `frame`) |
 | `story.json`, `tools/story.js` | Numbers and smoke lines for the story. Run `node tools/story.js v` after changing `core.js` or `presets.js`, then update the matching text in `index.html` |
-| `app.html`, `guide.css`, `guide.js` | The app: start page, then Mission, Aerofoil, Geometry, Wind tunnel, Performance. Every slider, number box, 3D handle and chart drag goes through `edit()`. Shares the engine and the open aircraft (`mfstudio1` in localStorage) with `airflow.html` |
+| `app.html`, `guide.css`, `guide.js` | The app: start page, then Mission, Aerofoil, Predictor, Geometry, Wind tunnel, Performance. Every slider, number box, 3D handle and chart drag goes through `edit()`. Shares the engine and the open aircraft (`mfstudio1` in localStorage) with `airflow.html` |
 | `core.js` | All maths, no DOM. Runs in the page, in a Web Worker and in Node |
 | `lbm.js` | WebGPU flow solver (`Sim.create`). WGSL is generated from strings |
 | `scene.js` | three.js r128 lighting, materials and meshes (`Stage`) |
@@ -30,10 +30,10 @@ Static site in plain JavaScript. No bundler, no framework, no npm dependencies. 
 - Change flow: edit `S`, call `update()`, then `commit()` for undo and autosave, then `panel()`.
 - Saved projects are merged onto preset defaults in `load()`. New fields need a default in `presets.js`; do not rename existing ones.
 - Load order in `airflow.html` matters: three, core, presets, lbm, tunnel2d, scene, tip, report, app.
-- No aircraft exists until the user picks a platform (`had` in `guide.js`). Until then the 3D view is empty, the other steps are closed and nothing is saved. Do not preselect a mission or platform.
+- No aircraft exists until the user picks a platform (`had` in `guide.js`). Until then the 3D view is empty, the other steps are closed (except Predictor) and nothing is saved. Do not preselect a mission or platform.
 - Saved aircraft: `mfstudio1-list` holds every one as `{ id, t, S, base, tun }`. `mfstudio1` is a copy of the open one for the tunnel iframe. Go through `open()` to switch aircraft; never replace `S` with another aircraft and `commit()`, that would overwrite the open one. `S.id` is unique per aircraft.
 - Mission limits live in `MISSIONS` in `guide.js`. Only the user or choosing a mission changes `S.goal`. Never raise a limit so that a starting aircraft passes.
-- Each setting has one home: requirements, speed, altitude, payload, platform and motor layout in Mission; sizes and positions in Geometry; battery, airframe mass and drive in Performance. Other steps link there.
+- Each setting has one home: requirements, speed, altitude, payload, platform and motor layout in Mission; sizes and positions in Geometry; propeller position in both, through `propPos()`; battery, airframe mass and drive in Performance. Other steps link there.
 - When the app changes something the user did not touch, say so with `toast(text, label, fn)` or `undoable(text)`.
 - The tunnel iframe reads pass or fail from `parent.mfPass()`, opens fixes with `parent.mfFix()` and leaves solved conditions in `A.tun`. The report shows them only while `sig(S)` still matches.
 - Controls: sliders only for sizes and conditions worth sweeping. Limits, catalogue values and settings are typed or stepped; both pages list them in `TYPED`.
@@ -62,11 +62,18 @@ Static site in plain JavaScript. No bundler, no framework, no npm dependencies. 
 - Sections that miss `S.goal` limits or cannot be trimmed rank below those that meet them (`tier`, `why`).
 - `S.weights` is the old three-value score, kept only so saved files load.
 
+## Aerofoil and Predictor screens
+
+- Aerofoil: `inspect()` draws the section in use with four views (`TABS`), `foilList()` the ranking as cards, table or trade-off chart. The 2D tunnel runs only in its own view.
+- Predictor: `predict()` reads `Q`, never `S`. Only "Use on my aircraft" changes the aircraft. `C.trained()` lists the 128 training sections. No fake progress: the model answers at once.
+
 ## Motors
 
 - `C.drive(S)` reads the setup (`n`, `push`, `lift`) and `C.setDrive(S, {...})` changes it. Do not write `S.motor.type` directly: it keeps the older single choice so saved files load, with `push` and `vt` added.
 - Pullers add slipstream friction (`cr.slip`, momentum theory). Pushers lose 3 % of drive efficiency (`WAKE`, an assumption). Drive efficiency itself is entered by the user, so propeller size and number do not change it.
-- `checks` reports propellers that hit the fuselage, a boom or each other.
+- `S.motor.dx`, `dz` move the cruise props from their standard place, `y2` sets the outer pair, `l1`, `l2` move the lift pairs. All are offsets in mm (`y2` is a distance), and 0 must give exactly the standard aircraft. `C.pylon(s)` puts a single prop above the wing. The interface shows real distances from the nose and fuselage axis (`px`, `pz` in `F`).
+- A moved prop gets a longer pod and a strut (a surface with part `motor`). `dz` adds a nose-down moment `trim.cT`, measured from the standard height.
+- `checks` reports propellers that hit the fuselage, wing, tail, a boom or each other.
 
 ## Flow simulation
 
