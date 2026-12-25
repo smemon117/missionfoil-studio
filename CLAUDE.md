@@ -18,7 +18,7 @@ Static site in plain JavaScript. No bundler, no framework, no npm dependencies. 
 | `gp.json` | Gaussian-process polar model from MissionFoil |
 | `library.json` | 73 XFOIL sections from MissionFoil, Reynolds 200k to 600k, already cleaned. `S.foilSrc` (`ml` or `lib`) picks the source; sections not in it use the predictor |
 | `tunnel.html` | MissionFoil's 2D tunnel (Ambystoma Technologies, MIT) in an iframe, driven by postMessage. Two later fixes from the upstream repo are ported: weaker forced wake shedding and a zero pressure gradient at the inlet |
-| `tunnel2d.js` | `Tunnel2D(host, title)`: the only code that talks to `tunnel.html`. Shows a section or the aircraft side view (`Core.sideView`) |
+| `tunnel2d.js` | `Tunnel2D(host, title)`: the only code that talks to `tunnel.html`. Shows a section or the aircraft side view (`Core.sideView`). The view buttons for both pages come from `Tunnel2D.strip` |
 | `report.js` | Design report (`Report.html`) and its formula list (`Report.steps`), used by the Performance step. A new calculation in `core.js` needs a row here |
 | `tip.js` | Chart readout for both pages: one tooltip with every series, touch, arrow keys |
 | `favicon.svg` | The mark: an M drawn as an aircraft seen from the front. Also inline in the header |
@@ -66,6 +66,11 @@ Static site in plain JavaScript. No bundler, no framework, no npm dependencies. 
 
 - Aerofoil: `inspect()` draws the section in use with four views (`TABS`), `foilList()` the ranking as cards, table or trade-off chart. The 2D tunnel runs only in its own view.
 - Predictor: `predict()` reads `Q`, never `S`. Only "Use on my aircraft" changes the aircraft. `C.trained()` lists the 128 training sections. No fake progress: the model answers at once.
+
+## 2D tunnel handles
+
+- The handles live in the last script of `tunnel.html`. `lay()` always rebuilds the body from its standard shape (`base`) with size `K`, shift `DX`, `DY` and angle, so nothing drifts and all parts move as one. The engine's own mouse handling stays off, because it moves parts one by one and can stretch a section.
+- `Tunnel2D.HOME` is MissionFoil's standard: chord 4 of 16 tunnel units, centred at 5.5, 4.5. `A.at1` (aerofoil) and `A.at2` (aircraft) hold `{ k, x, y }` against it. They change the picture only, never a result. The turn handle does change the test angle.
 
 ## Motors
 

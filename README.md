@@ -5,7 +5,7 @@ A browser tool for early design of small drones and UAVs. No build step and noth
 Start by choosing what the aircraft does and which of nine types it is. The app opens empty until you do. Then work through five steps, in order or in any order. A sixth menu, Predictor, estimates any NACA 4-digit section and works without an aircraft:
 
 1. **Mission**: the limits it must meet, cruise speed, payload, platform and motors.
-2. **Aerofoil**: rank NACA 4-digit sections by endurance, stability and stall speed on your aircraft, compare polars, watch the section in a live 2D tunnel.
+2. **Aerofoil**: rank NACA 4-digit sections by endurance, stability and stall speed on your aircraft, compare polars, watch the section in a live 2D tunnel, where you can move, size and turn it and pick from eight views.
 3. **Geometry**: reshape the fuselage, wing, tail and propulsion with sliders, numbers or by dragging in 3D.
 4. **Wind tunnel**: a live 2D tunnel past the side view of the aircraft, a 3D panel method, or a 3D flow simulation on the graphics chip (WebGPU). The 3D solvers offer smoke, streamlines, particles, flowlines, surface pressure (panel method) and velocity, pressure and vorticity fields.
 5. **Performance**: battery, mass, flight time, range, stall speed, design checks, polar export and a design report with every formula.

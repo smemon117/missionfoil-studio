@@ -3249,11 +3249,16 @@ label,.label,.control-label,.setting-label,.hud-label,.section-title,.panel-titl
   <!-- Google AdSense Oficial Ambystoma Technologies -->
   
 <style id="host">
-/* embedded in MissionFoil Studio as a fixed display: only the tunnel canvas shows, with nothing to press */
+/* embedded in MissionFoil Studio: only the tunnel canvas shows, with the Studio's own handles over it */
 html,body{height:100%!important;margin:0;overflow:hidden!important;background:#fff}
-body>*:not(.app-container),.app-container>*:not(.workspace-layout),.workspace-layout>*:not(main),main.canvas-area>*:not(canvas){display:none!important}
+body>*:not(.app-container):not(#mfov):not(#mfz),.app-container>*:not(.workspace-layout),.workspace-layout>*:not(main),main.canvas-area>*:not(canvas){display:none!important}
 .app-container,.workspace-layout,main.canvas-area{display:block!important;position:fixed!important;inset:0!important;width:100%!important;height:100%!important;max-width:none!important;padding:0!important;margin:0!important;border:0!important;border-radius:0!important}
 #fluid-canvas{display:block!important;position:absolute!important;inset:0!important;width:100%!important;height:100%!important;pointer-events:none!important}
+#mfov{position:fixed;inset:0;width:100%;height:100%;touch-action:pan-y;user-select:none;font:13px B612,system-ui,sans-serif}#mfov.near{touch-action:none}#mfov .bg,#mfov .hit{fill:transparent}#mfov.pan .bg{cursor:grab}#mfov.pan.on .bg{cursor:grabbing}
+#mfov .body{fill:transparent;stroke:#1d5fe0;stroke-width:1.500;stroke-dasharray:5 4;opacity:.55;cursor:move;touch-action:none}#mfov:hover .body,#mfov.on .body{opacity:1}#mfov .cn,#mfov .turn{touch-action:none}
+#mfov .cn[data-c=nw],#mfov .cn[data-c=se]{cursor:nwse-resize}#mfov .cn[data-c=ne],#mfov .cn[data-c=sw]{cursor:nesw-resize}#mfov .turn{cursor:grab}#mfov .sq,#mfov .kn{fill:#fff;stroke:#1d5fe0;stroke-width:2.500}#mfov .cn:hover .sq,#mfov .turn:hover .kn{fill:#1d5fe0}
+#mfov .arc{fill:none;stroke:#1d5fe0;stroke-width:1.500;opacity:.45;pointer-events:none}#mfov .say{pointer-events:none}#mfov .say rect{fill:#0b1a36}#mfov .say text{fill:#fff}
+#mfz{position:fixed!important;right:10px;bottom:10px;display:flex!important;background:#fff;border:1px solid #a9b5c9;border-radius:8px;overflow:hidden}#mfz button{all:unset;box-sizing:border-box;min-width:34px;height:32px;padding:0 9px;text-align:center;font:14px/32px B612,system-ui,sans-serif;color:#0f1d38;cursor:pointer;border-left:1px solid #d9dfe9}#mfz button:first-child{border:0}#mfz button:hover{background:#e7effd}#mfz button:focus-visible{outline:2px solid #1d5fe0;outline-offset:-2px}@media(pointer:coarse){#mfz button{min-width:42px;height:40px;line-height:40px}}
 </style>
 </head>
 <body>
@@ -11190,18 +11195,60 @@ var fb=document.getElementById('btn-toggle-flow');if(!s.fluid.isFlowActive&&fb){
 };
 </script>
 <script>
-// messages from MissionFoil Studio: which shape, angle, view and speed, and when to rest. Points are y down, in tunnel units (16 by 9)
-{const $=i=>document.getElementById(i);let set=[],ang=0,wide=11.5,mid=5.5,at=[5.5,4.5];const RAD=Math.PI/180;
-const view=s=>{const z=Math.max(s.width/wide,s.height/s.fluid.domainHeight);s.zoomLevel=z;s.panOffset.x=Math.min(0,Math.max(s.width-s.fluid.domainWidth*z,s.width*(wide>12?.44:.36)-mid*z));s.panOffset.y=(s.height-s.fluid.domainHeight*z)/2};
-const calm=()=>{const s=window.sim;s.selectedElement=null;s.elements.forEach(e=>e.isSelected=false)};
+// messages from MissionFoil Studio: which shape, angle, place, view and speed, and when to rest. Points are y down, in tunnel units (16 by 9)
+// The body is moved, sized and turned as one, always from its standard shape, so nothing drifts. The page is told where it ends up
+{const $=i=>document.getElementById(i),RAD=Math.PI/180,NS='http://www.w3.org/2000/svg',clip=(v,a,b)=>Math.max(a,Math.min(b,v));
+let set=[],base=[],ang=0,at=[5.5,4.5],K=1,DX=0,DY=0,lim=[.6,2],A=[-8,20],wheel=false,near=1,mid=null,drag=null,span=4;
+const S=()=>window.sim,P=()=>[at[0]+DX,at[1]+DY];
+// the whole 16 by 9 tunnel, filled to the frame. A frame of another shape crops it, but never so much that the body does not fit
+const view=s=>{const cover=Math.max(s.width/16,s.height/9),z=Math.min(cover,Math.max(Math.min(s.width/16,s.height/9),s.width/(span*1.3)))*near,W=16*z,H=9*z,c=mid||[at[0]+s.width/z*.06,4.5];
+s.zoomLevel=z;s.panOffset.x=W>s.width?clip(s.width/2-c[0]*z,s.width-W,0):(s.width-W)/2;s.panOffset.y=H>s.height?clip(s.height/2-c[1]*z,s.height-H,0):(s.height-H)/2;draw()};
+const calm=()=>{const s=S();s.selectedElement=null;s.elements.forEach(e=>e.isSelected=false)};
+const lay=()=>{const c=Math.cos(ang*RAD),n=Math.sin(ang*RAD),p=P();set.forEach((o,i)=>{o.controlPoints=base[i].map(q=>{const x=(q[0]-at[0])*K,y=(q[1]-at[1])*K;return[p[0]+x*c-y*n,p[1]+x*n+y*c]});o.currentRotationDeg=ang;o.invalidateCache()})};
+const box=()=>{const B=[1e9,1e9,-1e9,-1e9];set.forEach(o=>{const q=o.getAABB();B[0]=Math.min(B[0],q[0]);B[1]=Math.min(B[1],q[1]);B[2]=Math.max(B[2],q[2]);B[3]=Math.max(B[3],q[3])});return B};
+// keep the body inside the tunnel with some air around it
+const put=()=>{if(!set.length)return;K=clip(K,...lim);lay();let B=box();const f=Math.min(1,14.4/(B[2]-B[0]),7.8/(B[3]-B[1]));if(f<1){K*=f;lay();B=box()}
+const x=B[0]<.8?.8-B[0]:B[2]>15.4?15.4-B[2]:0,y=B[1]<.5?.5-B[1]:B[3]>8.5?8.5-B[3]:0;if(x||y){DX+=x;DY+=y;lay()}
+const s=S();s.fluid.rasterizeObstacles(s.elements);s.lbm.rasterizeObstacles(s.elements,s.fluid.domainWidth,s.fluid.domainHeight);draw()};
+const tell=end=>parent.postMessage({mf:1,t:'placed',k:K,x:DX,y:DY,a:ang,end},'*');
 // square cells for both solvers; the lattice one shipped with 200 by 100 cells over 16 by 9, which squashed shapes by 12 percent
 const grid=(s,nx,ny)=>{if(s.fluid.nx!==nx){const f=s.fluid;s.setGridResolution(nx,ny);for(const k of ['inflowSpeed','inflowAngle','isFlowActive','viscosity','density'])if(k in f)s.fluid[k]=f[k]}
 if(s.lbm.ny!==135){const o=s.lbm,l=new LatticeBoltzmannEngine(240,135);for(const k of ['speed','inflowAngle','viscosity','contrast','stepsPerFrame'])l[k]=o[k];l.initFluid();s.lbm=l;s.lbmOffscreenCanvas.width=240;s.lbmOffscreenCanvas.height=135;s.lbmPixelBuffer=s.lbmOffscreenCtx.createImageData(240,135)}};
 const flow=s=>{const b=$('btn-toggle-flow');if(!s.fluid.isFlowActive&&b)b.click()};
+
+// handles over the picture: drag the body to move it, a corner to size it, the round one to turn it, empty space to look around
+const ov=document.createElementNS(NS,'svg');ov.id='mfov';ov.innerHTML='<rect class="bg" width="100%" height="100%"/><path class="arc"/><rect class="body"/>'+['nw','ne','sw','se'].map(k=>`<g class="cn" data-c="${k}"><rect class="hit" x="-20" y="-20" width="40" height="40"/><rect class="sq" x="-5" y="-5" width="10" height="10"/></g>`).join('')+'<g class="turn"><circle class="hit" r="22"/><circle class="kn" r="7"/></g><g class="say"><rect rx="4" height="24"/><text y="16.500"/></g>';
+const zb=document.createElement('div');zb.id='mfz';zb.innerHTML='<button data-z="1.35" aria-label="Zoom in">+</button><button data-z=".74" aria-label="Zoom out">−</button><button data-z="0">Fit</button>';document.body.append(ov,zb);
+const Q=q=>ov.querySelector(q);let word='';
+function draw(){const s=S();if(!s||!set.length)return;const z=s.zoomLevel,X=x=>x*z+s.panOffset.x,Y=y=>y*z+s.panOffset.y,B=box(),g=7,l=X(B[0])-g,t=Y(B[1])-g,r=X(B[2])+g,b=Y(B[3])+g,e=Q('.body');
+e.setAttribute('x',l);e.setAttribute('y',t);e.setAttribute('width',r-l);e.setAttribute('height',b-t);
+ov.querySelectorAll('.cn').forEach(c=>c.setAttribute('transform',`translate(${c.dataset.c[1]==='w'?l:r} ${c.dataset.c[0]==='n'?t:b})`));
+const p=P(),px=X(p[0]),py=Y(p[1]),R=clip((B[2]-B[0])*z/2+44,60,Math.max(60,s.width-px-16)),c=a=>[px+R*Math.cos(a*RAD),py+R*Math.sin(a*RAD)],h=c(ang),a0=c(A[0]),a1=c(A[1]);
+Q('.turn').setAttribute('transform',`translate(${h[0]} ${h[1]})`);Q('.arc').setAttribute('d',`M${a0}A${R} ${R} 0 0 1 ${a1}`);
+const w=Q('.say');w.style.display=word?'':'none';if(word){const x=w.querySelector('text');x.textContent=word;const n=x.getComputedTextLength()+16;w.querySelector('rect').setAttribute('width',n);x.setAttribute('x',8);w.setAttribute('transform',`translate(${clip((l+r-n)/2,4,s.width-n-4)} ${t>32?t-30:b+8})`)}
+const crop=16*z>s.width+1||9*z>s.height+1;ov.classList.toggle('pan',crop);ov.classList.toggle('near',near>1)}
+const pos=e=>{const s=S(),r=s.canvas.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;return{x,y,w:[(x-s.panOffset.x)/s.zoomLevel,(y-s.panOffset.y)/s.zoomLevel]}};
+ov.addEventListener('mousedown',e=>e.preventDefault());
+ov.addEventListener('pointerdown',e=>{if(e.button||drag||!set.length)return;const s=S(),q=pos(e),h=e.target.closest('.cn,.turn,.body'),kind=!h?'pan':h.matches('.cn')?'size':h.matches('.turn')?'turn':'move',p=P();if(kind==='pan'&&!ov.classList.contains('pan'))return;
+drag={kind,id:e.pointerId,q,K,DX,DY,ang,d:Math.max(.2,Math.hypot(q.w[0]-p[0],q.w[1]-p[1])),t:Math.atan2(q.w[1]-p[1],q.w[0]-p[0])/RAD,c:[(s.width/2-s.panOffset.x)/s.zoomLevel,(s.height/2-s.panOffset.y)/s.zoomLevel]};ov.setPointerCapture(e.pointerId);ov.classList.add('on')});
+ov.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;const s=S(),q=pos(e),p=P(),dx=(q.x-drag.q.x)/s.zoomLevel,dy=(q.y-drag.q.y)/s.zoomLevel;
+if(drag.kind==='pan'){mid=[drag.c[0]-dx,drag.c[1]-dy];return view(s)}
+if(drag.kind==='move'){DX=drag.DX+dx;DY=drag.DY+dy}
+if(drag.kind==='size')K=Math.round(clip(drag.K*Math.hypot(q.w[0]-p[0],q.w[1]-p[1])/drag.d,...lim)*20)/20;
+if(drag.kind==='turn')ang=clip(Math.round(drag.ang+Math.atan2(q.w[1]-p[1],q.w[0]-p[0])/RAD-drag.t),...A);
+put();word=drag.kind==='size'?'Size '+Math.round(K*100)+' %':drag.kind==='turn'?ang+'°':'';draw();tell(false)});
+const drop=e=>{if(!drag||e.pointerId!==drag.id)return;const m=drag.kind!=='pan';drag=null;word='';ov.classList.remove('on');draw();if(m)tell(true)};ov.addEventListener('pointerup',drop);ov.addEventListener('pointercancel',drop);
+const zoom=(f,q)=>{const s=S(),w=q?q.w:[(s.width/2-s.panOffset.x)/s.zoomLevel,(s.height/2-s.panOffset.y)/s.zoomLevel],was=s.zoomLevel;near=f?clip(near*f,1,8):1;if(near===1)mid=null;else{const z=was*(f?1:1);mid=mid||w.slice();view(s);const n=s.zoomLevel;if(q)mid=[w[0]-(q.x-s.width/2)/n,w[1]-(q.y-s.height/2)/n];else mid=w}view(s)};
+zb.addEventListener('click',e=>{const b=e.target.closest('button');if(b)zoom(+b.dataset.z)});
+// the wheel zooms where the page around the tunnel does not scroll; elsewhere it needs Ctrl
+ov.addEventListener('wheel',e=>{if(!wheel&&!e.ctrlKey)return;e.preventDefault();zoom(e.deltaY<0?1.12:.89,pos(e))},{passive:false});
+
 addEventListener('message',e=>{const m=e.data;if(!m||!m.mf||!window.sim||e.source!==parent)return;const s=window.sim;
-if(m.t==='load'){const was=s.isPaused;wide=11.5;mid=5.5;at=[5.5,4.5];grid(s,160,90);window.__moduleD.loadNACA(m.naca,m.a);if(was&&!s.isPaused)$('btn-play-pause').click();set=s.elements.slice(-1);at=set[0].getCentroid();ang=m.a;calm();view(s)}
-if(m.t==='shape'){wide=14.5;mid=7;at=m.at;grid(s,240,135);s.clearScene();set=m.polys.map((p,i)=>{const o=new HydrodynamicObstacle(p,'Part '+(i+1),false);o.rotate(m.a*RAD,at);s.addElement(o);return o});ang=m.a;flow(s);calm();view(s)}
-if(m.t==='angle'){set.forEach(o=>o.rotate((m.a-ang)*RAD,at));ang=m.a;calm()}
+if(m.t==='setup'){lim=m.lim;wheel=m.wheel}
+if(m.t==='load'){const was=s.isPaused;grid(s,160,90);window.__moduleD.loadNACA(m.naca,0);if(was&&!s.isPaused)$('btn-play-pause').click();set=s.elements.slice(-1);base=set.map(o=>o.controlPoints.map(p=>[p[0],p[1]]));at=set[0].getCentroid();span=4;ang=m.a;calm();put();view(s)}
+if(m.t==='shape'){at=m.at;if(m.keep&&set.length===m.polys.length)base=m.polys;else{grid(s,240,135);s.clearScene();base=m.polys;set=base.map((p,i)=>{const o=new HydrodynamicObstacle(p,'Part '+(i+1),false);s.addElement(o);return o});flow(s)}span=m.span;ang=m.a;calm();put();view(s)}
+if(m.t==='angle'&&!(drag&&drag.kind==='turn')){ang=m.a;put()}
+if(m.t==='place'&&!drag){K=m.k;DX=m.x;DY=m.y;put();if(Math.abs(K-m.k)+Math.abs(DX-m.x)+Math.abs(DY-m.y)>.001)tell(true)}
 if(m.t==='view'){s.setVisMode(m.v)}
 if(m.t==='speed'){const r=$('slider-speed');r.value=m.v;r.dispatchEvent(new Event('input'))}
 if(m.t==='contrast')s.lbm.contrast=Math.pow(1.2,m.v);

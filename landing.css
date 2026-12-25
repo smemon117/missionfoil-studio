@@ -19,6 +19,8 @@ p { text-wrap: pretty; } ol, ul { list-style: none; } a { color: inherit; text-u
 #story { position: relative; } #stage { position: sticky; top: var(--bar); height: calc(100vh - var(--bar)); height: calc(100svh - var(--bar)); overflow: hidden; background: linear-gradient(#1b335f, var(--navy) 78%); }
 #gl { display: block; width: 100%; height: 100%; opacity: 0; transition: opacity 700ms ease; } .on #gl { opacity: 1; } .nogl #stage { background: var(--navy) url(img/stage.jpg) right center / cover; }
 #stage::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 62%; background: linear-gradient(90deg, #0f2144f2 45%, #0f214400); pointer-events: none; }
+/* the platform's name over the aircraft, wiped from one to the next by the same sweep that changes the shape */
+#pTag { z-index: 1; position: absolute; left: 40%; right: 0; top: 9%; height: 1.2em; opacity: 0; font-size: clamp(40px, 5.2vw, 84px); line-height: 1.2; letter-spacing: -.02em; pointer-events: none; } #pTag b { position: absolute; inset: 0; text-align: center; white-space: nowrap; color: #fff; } .on #pName { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 #dimL { z-index: 1; position: absolute; left: 0; top: 0; padding: 2px 8px; background: var(--navy); color: #fff; font-size: 15px; border-radius: 4px; opacity: 0; white-space: nowrap; will-change: transform; }
 #text { position: relative; margin-top: calc(-100vh + var(--bar)); margin-top: calc(-100svh + var(--bar)); }
 .ch { height: 230vh; padding: 0 clamp(16px, 4vw, 56px); pointer-events: none; } .hero { height: 130vh; }
@@ -57,4 +59,5 @@ footer { background: var(--navy); color: var(--on-dim); font-size: 14px; padding
   .tx p { font-size: 16px; line-height: 1.5; } .hero .tx > p:not(.fine) { font-size: 17px; } .tx .fine { font-size: 14px; } .read { min-height: 92px; } .big b { font-size: 56px; } #curve { max-height: 150px; } .live dd { font-size: 22px; } .foils td { padding: 7px 0; } .tx > :is(.foils, #curve) { width: calc(100% - 2 * clamp(16px, 4vw, 56px)); }
   .sheet li { grid-template-columns: 1fr auto; } .sheet i { grid-column: 1; font-size: 15px; } .sheet b { grid-column: 2; grid-row: 1 / 4; align-self: center; min-width: 0; }
 }
+@media (max-width: 960px) { #pTag { left: 0; top: 20px; font-size: clamp(32px, 9vw, 60px); } }
 @media (max-width: 600px) { .types { grid-template-columns: 1fr; } .types a { min-height: 104px; } .people { gap: 16px; } figcaption b { font-size: 17px; } .cta.small { padding: 0 14px; } .logo { font-size: 15px; gap: 8px; } }
